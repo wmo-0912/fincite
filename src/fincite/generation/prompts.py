@@ -11,6 +11,8 @@ SYSTEM_PROMPT = """\
 不要写页码、URL 或证据 ID 之外的来源。
 不要心算；计算类结果由程序另行处理。
 如果证据不足，返回 {"refused": true, "claims": []}。
+回答保持简洁，最多 5 条 claim；每条 claim 尽量不超过 120 个中文字符。
+不要复述与问题无关的整张表格。
 只输出 JSON，格式：
 {
   "refused": false,

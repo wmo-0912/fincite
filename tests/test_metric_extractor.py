@@ -1,6 +1,10 @@
 from decimal import Decimal
 
-from fincite.metrics.extractor import extract_primary_metrics, extract_roe_metric
+from fincite.metrics.extractor import (
+    extract_dividend_metric,
+    extract_primary_metrics,
+    extract_roe_metric,
+)
 
 
 def test_extracts_primary_metrics_in_yuan() -> None:
@@ -41,3 +45,16 @@ def test_extracts_roe_from_continuation_page() -> None:
     )
     assert metric.value == Decimal("0.197")
     assert metric.pdf_page == 10
+
+
+def test_extracts_dividend_per_ten_shares() -> None:
+    text = "每 10 股派息数（元） （含税） 43 每 10 股转增数（股） 0"
+    metric = extract_dividend_metric(
+        document_id="000333-2025-annual",
+        report_year=2025,
+        pdf_page=79,
+        page_text=text,
+        page_chunks=[{"chunk_id": "p79c1", "text": text}],
+    )
+    assert metric.value == Decimal("43")
+    assert metric.display_value == "43元/10股"

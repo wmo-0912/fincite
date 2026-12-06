@@ -16,6 +16,10 @@ METRIC_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
+        "dividend_per_10_shares",
+        ("每10股派息", "每 10 股派息", "利润分配方案", "分红方案"),
+    ),
+    (
         "net_profit_deducted",
         ("扣非归母净利润", "扣非净利润", "扣除非经常性损益"),
     ),
@@ -34,6 +38,7 @@ METRIC_LABELS = {
     "operating_cash_flow": "经营活动现金流量净额",
     "basic_eps": "基本每股收益",
     "weighted_roe": "加权平均净资产收益率",
+    "dividend_per_10_shares": "每10股派息",
 }
 
 OUT_OF_SCOPE_COMPANIES = (

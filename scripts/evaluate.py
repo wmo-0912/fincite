@@ -21,12 +21,16 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("datasets", nargs="+", type=Path)
     parser.add_argument("--name", default="metrics-seed")
+    parser.add_argument("--exclude-types", nargs="*", default=[])
     args = parser.parse_args()
 
     gold = []
     for path in args.datasets:
         with path.open(encoding="utf-8") as handle:
             gold.extend(json.loads(line) for line in handle if line.strip())
+    if args.exclude_types:
+        excluded = set(args.exclude_types)
+        gold = [item for item in gold if item["type"] not in excluded]
 
     settings = get_settings()
     app.state.settings = settings

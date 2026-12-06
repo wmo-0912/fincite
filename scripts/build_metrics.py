@@ -7,6 +7,7 @@ import sys
 from fincite.config import get_settings
 from fincite.metrics.extractor import (
     MetricExtractionError,
+    extract_dividend_metric,
     extract_primary_metrics,
     extract_roe_metric,
 )
@@ -45,6 +46,29 @@ def main() -> int:
         for page in (item for item in pages if int(item["report_year"]) == year):
             try:
                 metric = extract_roe_metric(
+                    document_id=page["document_id"],
+                    report_year=year,
+                    pdf_page=int(page["pdf_page"]),
+                    page_text=page["text"],
+                    page_chunks=by_page.get(
+                        (page["document_id"], int(page["pdf_page"])), []
+                    ),
+                )
+            except MetricExtractionError:
+                continue
+            metrics.append(metric.as_row())
+            break
+
+    for year in settings.report_years:
+        if any(
+            row["report_year"] == year
+            and row["metric_key"] == "dividend_per_10_shares"
+            for row in metrics
+        ):
+            continue
+        for page in (item for item in pages if int(item["report_year"]) == year):
+            try:
+                metric = extract_dividend_metric(
                     document_id=page["document_id"],
                     report_year=year,
                     pdf_page=int(page["pdf_page"]),

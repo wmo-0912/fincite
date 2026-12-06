@@ -205,6 +205,37 @@ def extract_roe_metric(
     )
 
 
+def extract_dividend_metric(
+    *,
+    document_id: str,
+    report_year: int,
+    pdf_page: int,
+    page_text: str,
+    page_chunks: list[dict[str, Any]],
+) -> ExtractedMetric:
+    normalized = re.sub(r"\s+", "", page_text)
+    match = re.search(r"每10股派息数（元）（含税）([\d.]+)", normalized)
+    if not match:
+        match = re.search(r"每10股派发现金([\d.]+)元", normalized)
+    if not match:
+        raise MetricExtractionError("dividend per 10 shares not found")
+    value = _decimal(match.group(1))
+    chunk = _source_chunk(page_chunks, "每10股")
+    return ExtractedMetric(
+        metric_key="dividend_per_10_shares",
+        report_year=report_year,
+        value=value,
+        unit="CNY_PER_10_SHARES",
+        display_value=f"{format(value.normalize(), 'f')}元/10股",
+        raw_value=match.group(1),
+        raw_unit="元/10股",
+        document_id=document_id,
+        pdf_page=pdf_page,
+        chunk_id=chunk["chunk_id"],
+        row_label="每10股派息",
+    )
+
+
 def _source_chunk(chunks: list[dict[str, Any]], needle: str) -> dict[str, Any]:
     for chunk in chunks:
         if needle in re.sub(r"\s+", "", str(chunk["text"])):
