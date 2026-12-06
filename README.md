@@ -88,10 +88,35 @@ FinCite 是一个面向个人投研学习、课程展示和软件工程实习作
 | --- | --- |
 | 项目定位与文档 | 已完成 |
 | 年报 manifest | 待填写并核验官方来源 |
-| 数据管线 | 待开发 |
+| 领域骨架 | 已完成：页内切块、证据注册、引用校验、Decimal 计算 |
+| API 基线 | 已完成：健康检查、就绪检查、指标计算 |
+| 数据管线 | 进行中：下一步接入四份美的集团年报 |
 | 检索与问答 | 待开发 |
 | 前端 | 待开发 |
 | 黄金集与评测 | 待构建 |
 | 部署与演示 | 待完成 |
 
 文档中的指标是工程目标，不代表系统已经取得该成绩。所有最终简历数字必须来自实际运行结果。
+
+## 本地开发
+
+开发文档保存在本机 `docs/`，根据仓库策略不进入 Git。运行环境：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m uvicorn fincite.api.app:app --reload
+```
+
+当前可访问：
+
+- `GET /health`
+- `GET /api/v1/ready`
+- `POST /api/v1/metrics/calculate`
+
+每轮开发结束可运行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/checkpoint.ps1 -Message "feat: describe change"
+```
