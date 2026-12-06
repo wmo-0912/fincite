@@ -6,7 +6,9 @@ readiness, and deterministic calculations are available from the start.
 
 from __future__ import annotations
 
-from decimal import Decimal
+import time
+import uuid
+from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
@@ -21,9 +23,21 @@ from fincite.calculation.service import (
     share,
     yoy,
 )
-from fincite.citation.service import EvidenceRegistry
+from fincite.citation.service import (
+    EvidenceError,
+    EvidenceRegistry,
+    render_citations,
+    validate_claims,
+)
 from fincite.config import get_settings
-from fincite.domain.models import BoundingBox, Evidence
+from fincite.domain.models import BoundingBox, ClaimDraft, Evidence
+from fincite.generation.client import (
+    ModelCallError,
+    ModelNotConfigured,
+    QwenGateway,
+)
+from fincite.generation.prompts import SYSTEM_PROMPT, build_evidence_prompt
+from fincite.query.parser import METRIC_LABELS, parse_query
 from fincite.retrieval.dense import DenseIndex, SentenceTransformerEmbedder
 from fincite.retrieval.hybrid import HybridIndex
 from fincite.retrieval.lexical import LexicalIndex, RetrievalError
@@ -117,6 +131,8 @@ class MetricPoint(BaseModel):
     evidence_id: str
     chunk_id: str
     pdf_page: int
+    reported_page: str | None
+    section: str | None
     source_label: str
 
 
@@ -132,6 +148,43 @@ class MetricQueryResponse(BaseModel):
     metric: str
     points: list[MetricPoint]
     calculations: list[MetricCalculation]
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    years: list[int] | None = None
+    top_k: int = Field(default=5, ge=1, le=10)
+
+
+class AskClaim(BaseModel):
+    claim_id: str
+    text: str
+    claim_type: str
+    evidence_ids: list[str]
+    verified: bool
+
+
+class AskSource(BaseModel):
+    evidence_id: str
+    chunk_id: str
+    year: int
+    pdf_page: int
+    reported_page: str | None
+    section: str | None
+    source_label: str
+
+
+class AskResponse(BaseModel):
+    request_id: str
+    status: Literal["answered", "partial", "refused"]
+    answer: str
+    refused: bool
+    route: str
+    retrieval_mode: str
+    model: str
+    claims: list[AskClaim]
+    sources: list[AskSource]
+    latency_ms: int
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -177,6 +230,10 @@ def ready(request: Request) -> ReadyResponse:
         reasons.append("index contains no chunks")
     if manifest and not manifest.get("dense", False):
         reasons.append("dense retrieval is not built; lexical search only")
+    if not current.qwen_api_key:
+        reasons.append(
+            "QWEN_API_KEY is not configured; open-ended answer generation unavailable"
+        )
 
     status: Literal["ready", "degraded", "not_ready"]
     if not manifest:
@@ -249,6 +306,16 @@ def _get_search_index(
         return lexical
     request.app.state.hybrid_index = hybrid
     return hybrid
+
+
+def _get_model_gateway(request: Request) -> QwenGateway:
+    cached = getattr(request.app.state, "model_gateway", None)
+    if cached is not None:
+        return cached
+    current = getattr(request.app.state, "settings", settings)
+    gateway = QwenGateway(current)
+    request.app.state.model_gateway = gateway
+    return gateway
 
 
 @app.post("/api/v1/search", response_model=SearchResponse)
@@ -363,6 +430,8 @@ def query_metrics(req: MetricQueryRequest, request: Request) -> MetricQueryRespo
             evidence_id=registered.evidence_id,
             chunk_id=evidence.chunk_id,
             pdf_page=evidence.pdf_page,
+            reported_page=evidence.reported_page,
+            section=evidence.section,
             source_label=evidence.source_label,
         )
         points.append(point)
@@ -393,6 +462,302 @@ def query_metrics(req: MetricQueryRequest, request: Request) -> MetricQueryRespo
         points=points,
         calculations=calculations,
     )
+
+
+@app.post("/api/v1/ask", response_model=AskResponse)
+def ask(req: AskRequest, request: Request) -> AskResponse:
+    started = time.perf_counter()
+    request_id = uuid.uuid4().hex[:12]
+    current = getattr(request.app.state, "settings", settings)
+    allowed_years = set(current.report_years)
+    if req.years and not set(req.years).issubset(allowed_years):
+        raise HTTPException(
+            status_code=422,
+            detail=f"years must be within {sorted(allowed_years)}",
+        )
+    plan = parse_query(
+        req.question,
+        explicit_years=req.years,
+        allowed_years=current.report_years,
+    )
+    if plan.out_of_scope_company:
+        return _refusal_response(
+            request_id=request_id,
+            started=started,
+            message=(
+                f"当前资料库仅包含美的集团2022—2025年年报，"
+                f"无法回答{plan.out_of_scope_company}的问题。"
+            ),
+            route="scope_guard",
+            model="deterministic",
+            retrieval_mode="none",
+        )
+    if plan.unsupported_years:
+        return _refusal_response(
+            request_id=request_id,
+            started=started,
+            message=(
+                f"当前资料库仅覆盖2022—2025年年报，"
+                f"未收录{list(plan.unsupported_years)}年数据。"
+            ),
+            route="scope_guard",
+            model="deterministic",
+            retrieval_mode="none",
+        )
+
+    if plan.metric_key:
+        metric_response = query_metrics(
+            MetricQueryRequest(metric=plan.metric_key, years=list(plan.years)),
+            request,
+        )
+        return _metric_ask_response(
+            request_id=request_id,
+            started=started,
+            metric=plan.metric_key,
+            result=metric_response,
+        )
+
+    return _general_ask_response(
+        req=req,
+        request=request,
+        request_id=request_id,
+        started=started,
+        years=plan.years,
+    )
+
+
+def _metric_ask_response(
+    *,
+    request_id: str,
+    started: float,
+    metric: str,
+    result: MetricQueryResponse,
+) -> AskResponse:
+    metric_label = METRIC_LABELS.get(metric, metric)
+    claims: list[AskClaim] = []
+    statements: list[str] = []
+    sources_by_id: dict[str, AskSource] = {}
+    for point in result.points:
+        claim_id = f"C{len(claims) + 1}"
+        statements.append(
+            f"{point.year}年{metric_label}为{point.display} [{point.evidence_id}]"
+        )
+        claims.append(
+            AskClaim(
+                claim_id=claim_id,
+                text=f"{point.year}年{metric_label}为{point.display}",
+                claim_type="extract",
+                evidence_ids=[point.evidence_id],
+                verified=True,
+            )
+        )
+        sources_by_id[point.evidence_id] = AskSource(
+            evidence_id=point.evidence_id,
+            chunk_id=point.chunk_id,
+            year=point.year,
+            pdf_page=point.pdf_page,
+            reported_page=point.reported_page,
+            section=point.section,
+            source_label=point.source_label,
+        )
+    for calculation in result.calculations:
+        statements.append(
+            f"计算变化为{calculation.display} "
+            f"[{'、'.join(calculation.evidence_ids)}]"
+        )
+        claims.append(
+            AskClaim(
+                claim_id=f"C{len(claims) + 1}",
+                text=f"对应同比变化为{calculation.display}",
+                claim_type="calculation",
+                evidence_ids=calculation.evidence_ids,
+                verified=True,
+            )
+        )
+    return AskResponse(
+        request_id=request_id,
+        status="answered",
+        answer="；".join(statements) + "。",
+        refused=False,
+        route="metric",
+        retrieval_mode="mysql",
+        model="deterministic",
+        claims=claims,
+        sources=list(sources_by_id.values()),
+        latency_ms=int((time.perf_counter() - started) * 1000),
+    )
+
+
+def _general_ask_response(
+    *,
+    req: AskRequest,
+    request: Request,
+    request_id: str,
+    started: float,
+    years: tuple[int, ...],
+) -> AskResponse:
+    index = _get_search_index(request)
+    try:
+        hits = index.search(req.question, top_k=req.top_k, years=set(years))
+    except RetrievalError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    retrieval_mode = "hybrid" if isinstance(index, HybridIndex) else "bm25"
+    if not hits:
+        return _refusal_response(
+            request_id=request_id,
+            started=started,
+            message="当前年报中没有检索到可支持回答的证据。",
+            route="general",
+            model="none",
+            retrieval_mode=retrieval_mode,
+        )
+
+    registry = EvidenceRegistry()
+    evidence_items = []
+    for hit in hits:
+        chunk = hit.chunk
+        bbox = chunk.get("bbox")
+        registered = registry.register(
+            Evidence(
+                chunk_id=str(chunk["chunk_id"]),
+                document_id=str(chunk["document_id"]),
+                company_code=str(chunk["company_code"]),
+                year=int(chunk["year"]),
+                pdf_page=int(chunk["pdf_page"]),
+                reported_page=chunk.get("reported_page"),
+                section=chunk.get("section"),
+                chunk_type=str(chunk.get("chunk_type", "text")),
+                text=str(chunk["text"]),
+                bbox=BoundingBox(*bbox) if bbox else None,
+                score=min(max(hit.score, 0.0), 1.0),
+                chunk_hash=chunk.get("chunk_hash"),
+            )
+        )
+        evidence_items.append(
+            {
+                "year": registered.evidence.year,
+                "section": registered.evidence.section,
+                "text": registered.evidence.text,
+            }
+        )
+
+    try:
+        gateway = _get_model_gateway(request)
+    except ModelNotConfigured as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    user_prompt = build_evidence_prompt(req.question, evidence_items)
+    try:
+        generated = gateway.complete_json(system=SYSTEM_PROMPT, user=user_prompt)
+        payload = generated.payload
+        if payload.get("refused") is True:
+            return _refusal_response(
+                request_id=request_id,
+                started=started,
+                message="当前证据不足以支持该问题的明确回答。",
+                route="general",
+                model=generated.model,
+                retrieval_mode=retrieval_mode,
+            )
+        drafts = _claim_drafts(payload)
+        validated = validate_claims(tuple(drafts), registry)
+    except (EvidenceError, InvalidOperation, KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"模型输出未通过证据校验：{exc}",
+        ) from exc
+    except ModelCallError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    citations = render_citations(
+        validated,
+        registry,
+        base_url=current_base_url(request),
+    )
+    sources = [
+        AskSource(
+            evidence_id=citation.evidence_id,
+            chunk_id=citation.chunk_id,
+            year=citation.year,
+            pdf_page=citation.pdf_page,
+            reported_page=citation.reported_page,
+            section=citation.section,
+            source_label=citation.label,
+        )
+        for citation in citations
+    ]
+    answer = " ".join(
+        f"{claim.text} [{'、'.join(claim.evidence_ids)}]" for claim in validated
+    )
+    return AskResponse(
+        request_id=request_id,
+        status="answered",
+        answer=answer,
+        refused=False,
+        route="general",
+        retrieval_mode=retrieval_mode,
+        model=generated.model,
+        claims=[
+            AskClaim(
+                claim_id=claim.claim_id,
+                text=claim.text,
+                claim_type=claim.claim_type,
+                evidence_ids=list(claim.evidence_ids),
+                verified=claim.verified,
+            )
+            for claim in validated
+        ],
+        sources=sources,
+        latency_ms=int((time.perf_counter() - started) * 1000),
+    )
+
+
+def _claim_drafts(payload: dict) -> list[ClaimDraft]:
+    raw_claims = payload.get("claims")
+    if not isinstance(raw_claims, list) or not raw_claims:
+        raise ValueError("claims must be a non-empty list")
+    drafts = []
+    for item in raw_claims:
+        numbers = tuple(
+            Decimal(str(value).replace(",", "")) for value in item.get("numbers", [])
+        )
+        drafts.append(
+            ClaimDraft(
+                claim_id=str(item["claim_id"]),
+                text=str(item["text"]),
+                evidence_ids=tuple(str(value) for value in item["evidence_ids"]),
+                claim_type=str(item.get("claim_type", "extract")),
+                numbers=numbers,
+            )
+        )
+    return drafts
+
+
+def _refusal_response(
+    *,
+    request_id: str,
+    started: float,
+    message: str,
+    route: str,
+    model: str,
+    retrieval_mode: str,
+) -> AskResponse:
+    return AskResponse(
+        request_id=request_id,
+        status="refused",
+        answer=message,
+        refused=True,
+        route=route,
+        retrieval_mode=retrieval_mode,
+        model=model,
+        claims=[],
+        sources=[],
+        latency_ms=int((time.perf_counter() - started) * 1000),
+    )
+
+
+def current_base_url(request: Request) -> str:
+    current = getattr(request.app.state, "settings", settings)
+    return current.app_base_url
 
 
 @app.post("/api/v1/metrics/calculate", response_model=CalculationResponse)

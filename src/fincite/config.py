@@ -30,9 +30,12 @@ class Settings:
     model_dir: Path
     embedding_batch_size: int
     hybrid_alpha: float
-    generation_backend: str
-    rag_base_url: str
-    rag_model: str
+    qwen_base_url: str
+    qwen_api_key: str
+    qwen_primary_model: str
+    qwen_fallback_model: str
+    qwen_timeout_seconds: float
+    qwen_max_output_tokens: int
     api_token: str | None
     rate_limit_per_minute: int
     max_model_calls: int
@@ -69,9 +72,18 @@ class Settings:
             model_dir=Path(os.getenv("MODEL_DIR", "./cache/models")),
             embedding_batch_size=int(os.getenv("EMBEDDING_BATCH_SIZE", "32")),
             hybrid_alpha=float(os.getenv("HYBRID_ALPHA", "0.5")),
-            generation_backend=os.getenv("GENERATION_BACKEND", "ollama"),
-            rag_base_url=os.getenv("RAG_BASE_URL", "http://127.0.0.1:11434/v1"),
-            rag_model=os.getenv("RAG_MODEL", "qwen3:4b"),
+            qwen_base_url=os.getenv(
+                "QWEN_BASE_URL",
+                "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            ),
+            qwen_api_key=os.getenv("QWEN_API_KEY", ""),
+            qwen_primary_model=os.getenv("QWEN_PRIMARY_MODEL", "Qwen3.8max"),
+            qwen_fallback_model=os.getenv(
+                "QWEN_FALLBACK_MODEL",
+                "deepseekv4.1flash",
+            ),
+            qwen_timeout_seconds=float(os.getenv("QWEN_TIMEOUT_SECONDS", "120")),
+            qwen_max_output_tokens=int(os.getenv("QWEN_MAX_OUTPUT_TOKENS", "1200")),
             api_token=os.getenv("RAG_API_TOKEN") or None,
             rate_limit_per_minute=int(os.getenv("RAG_RATE_LIMIT", "10")),
             max_model_calls=int(os.getenv("RAG_MAX_MODEL_CALLS", "3")),

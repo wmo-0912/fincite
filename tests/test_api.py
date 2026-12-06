@@ -1,5 +1,6 @@
 from dataclasses import replace
 from decimal import Decimal
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
@@ -139,3 +140,77 @@ def test_metric_query_returns_year_series_and_yoy_evidence() -> None:
     assert [point["year"] for point in data["points"]] == [2024, 2025]
     assert data["calculations"][0]["display"] == "12.11%"
     assert set(data["calculations"][0]["evidence_ids"]) == {"E1", "E2"}
+
+
+def test_ask_uses_deterministic_metric_route() -> None:
+    response = client.post(
+        "/api/v1/ask",
+        json={"question": "2025年营业收入是多少", "years": [2025]},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["route"] == "metric"
+    assert data["status"] == "answered"
+    assert "4564.52亿元" in data["answer"]
+
+
+def test_ask_validates_general_claims_against_evidence() -> None:
+    from fincite.api import app as app_module
+
+    chunk = {
+        "chunk_id": "000333-2025-p045-c001",
+        "document_id": "000333-2025-annual",
+        "company_code": "000333",
+        "year": 2025,
+        "pdf_page": 45,
+        "reported_page": "43",
+        "section": "管理层讨论与分析",
+        "chunk_type": "text",
+        "text": "2025年研发投入为160亿元。",
+        "bbox": [0, 0, 595, 842],
+        "chunk_hash": "abc",
+    }
+
+    class FakeGateway:
+        def complete_json(self, **kwargs):
+            return SimpleNamespace(
+                model="Qwen3.8max",
+                payload={
+                    "refused": False,
+                    "claims": [
+                        {
+                            "claim_id": "C1",
+                            "text": "2025年研发投入为160亿元。",
+                            "evidence_ids": ["E1"],
+                            "claim_type": "extract",
+                            "numbers": ["160"],
+                        }
+                    ],
+                },
+            )
+
+    app.state.settings = app_module.settings
+    app.state.chunks = [chunk]
+    app.state.lexical_index = None
+    app.state.hybrid_index = None
+    app.state.model_gateway = FakeGateway()
+    response = client.post(
+        "/api/v1/ask",
+        json={"question": "年报如何描述研发投入", "years": [2025]},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["route"] == "general"
+    assert data["claims"][0]["evidence_ids"] == ["E1"]
+    assert data["sources"][0]["pdf_page"] == 45
+    assert data["model"] == "Qwen3.8max"
+
+
+def test_ask_refuses_out_of_scope_company() -> None:
+    response = client.post(
+        "/api/v1/ask",
+        json={"question": "格力电器2025年净利润是多少"},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "refused"
+    assert response.json()["route"] == "scope_guard"

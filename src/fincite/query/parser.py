@@ -1,0 +1,93 @@
+"""Deterministic routing for metric, comparison, and general questions."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+METRIC_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("operating_cash_flow", ("经营活动产生的现金流量净额", "经营现金流", "经营现金流量")),
+    ("net_profit_deducted", ("扣非净利润", "扣除非经常性损益")),
+    ("net_profit_parent", ("归母净利润", "归属于上市公司股东的净利润")),
+    ("weighted_roe", ("加权平均净资产收益率", "净资产收益率", "ROE")),
+    ("basic_eps", ("基本每股收益", "每股收益", "EPS")),
+    ("revenue", ("营业总收入", "营业收入", "营收")),
+)
+
+METRIC_LABELS = {
+    "revenue": "营业收入",
+    "net_profit_parent": "归母净利润",
+    "net_profit_deducted": "扣非归母净利润",
+    "operating_cash_flow": "经营活动现金流量净额",
+    "basic_eps": "基本每股收益",
+    "weighted_roe": "加权平均净资产收益率",
+}
+
+OUT_OF_SCOPE_COMPANIES = (
+    "贵州茅台",
+    "茅台",
+    "五粮液",
+    "格力电器",
+    "格力",
+    "海尔智家",
+    "海尔",
+    "宁德时代",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class QueryPlan:
+    question: str
+    metric_key: str | None
+    years: tuple[int, ...]
+    requested_years: tuple[int, ...]
+    unsupported_years: tuple[int, ...]
+    out_of_scope_company: str | None
+
+
+def parse_query(
+    question: str,
+    *,
+    explicit_years: list[int] | None,
+    allowed_years: tuple[int, ...],
+) -> QueryPlan:
+    mentioned_years = tuple(
+        dict.fromkeys(int(value) for value in re.findall(r"(?<!\d)(20\d{2})(?!\d)", question))
+    )
+    requested = (
+        tuple(sorted(set(explicit_years)))
+        if explicit_years
+        else tuple(sorted(set(_detect_years(question, allowed_years))))
+    )
+    upper = question.upper()
+    metric_key = None
+    for key, aliases in METRIC_ALIASES:
+        if any(alias.upper() in upper for alias in aliases):
+            metric_key = key
+            break
+    company = next(
+        (name for name in OUT_OF_SCOPE_COMPANIES if name in question),
+        None,
+    )
+    return QueryPlan(
+        question=question,
+        metric_key=metric_key,
+        years=requested or allowed_years,
+        requested_years=requested,
+        unsupported_years=tuple(
+            year for year in mentioned_years if year not in allowed_years
+        ),
+        out_of_scope_company=company,
+    )
+
+
+def _detect_years(question: str, allowed_years: tuple[int, ...]) -> list[int]:
+    if "近三年" in question or "最近三年" in question:
+        return list(sorted(allowed_years)[-3:])
+    if "近四年" in question or "最近四年" in question:
+        return list(sorted(allowed_years)[-4:])
+    years = [
+        int(value)
+        for value in re.findall(r"(?<!\d)(20\d{2})(?!\d)", question)
+    ]
+    return [year for year in dict.fromkeys(years) if year in allowed_years]

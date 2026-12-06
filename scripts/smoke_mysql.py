@@ -45,6 +45,12 @@ def main() -> int:
         print(point["year"], point["display"], point["source_label"], point["evidence_id"])
     for calculation in metrics.json().get("calculations", []):
         print("YOY", calculation["display"], calculation["evidence_ids"])
+    ask = client.post(
+        "/api/v1/ask",
+        json={"question": "2025年营业收入是多少", "years": [2025]},
+    )
+    print("ASK_STATUS", ask.status_code)
+    print("ASK", json.dumps(ask.json(), ensure_ascii=False))
     return 0
 
 
