@@ -44,6 +44,9 @@ build/
 node_modules/
 web/dist/
 web/.vite/
+web/vite.config.js
+web/vite.config.d.ts
+*.tsbuildinfo
 
 # IDE and OS
 .idea/
