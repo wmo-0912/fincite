@@ -15,6 +15,12 @@ def test_health() -> None:
     assert response.json()["status"] == "ok"
 
 
+def test_built_frontend_is_served() -> None:
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "FinCite" in response.text
+
+
 def test_ready_reports_missing_index(tmp_path) -> None:
     from fincite.api import app as app_module
 
@@ -183,7 +189,7 @@ def test_ask_validates_general_claims_against_evidence() -> None:
                             "text": "2025年研发投入为160亿元。",
                             "evidence_ids": ["E1"],
                             "claim_type": "extract",
-                            "numbers": ["160"],
+                            "numbers": ["160亿元"],
                         }
                     ],
                 },
@@ -214,3 +220,52 @@ def test_ask_refuses_out_of_scope_company() -> None:
     assert response.status_code == 200
     assert response.json()["status"] == "refused"
     assert response.json()["route"] == "scope_guard"
+
+
+def test_ask_stream_emits_done_event_for_metric_route() -> None:
+    with client.stream(
+        "POST",
+        "/api/v1/ask/stream",
+        json={"question": "2025年营业收入是多少", "years": [2025]},
+    ) as response:
+        body = b"".join(response.iter_bytes()).decode("utf-8")
+    assert response.status_code == 200
+    assert "event: status" in body
+    assert "event: done" in body
+    assert "4564.52" in body
+
+
+def test_document_endpoints_serve_pdf_from_drive(tmp_path) -> None:
+    from fincite.api import app as app_module
+
+    class FakeReports:
+        row = {
+            "document_id": "000333-2025-annual",
+            "company_code": "000333",
+            "report_year": 2025,
+            "title": "美的集团股份有限公司2025年年度报告",
+            "file_name": "midea_2025.pdf",
+            "sha256": "a" * 64,
+            "page_count": 2,
+            "quality_status": "passed",
+        }
+
+        def list_reports(self):
+            return [self.row]
+
+        def get_report(self, document_id):
+            return self.row if document_id == self.row["document_id"] else None
+
+    raw_dir = tmp_path / "raw_pdfs" / "midea"
+    raw_dir.mkdir(parents=True)
+    (raw_dir / "midea_2025.pdf").write_bytes(b"%PDF-1.4\n%%EOF")
+    app.state.settings = replace(app_module.settings, data_dir=tmp_path)
+    app.state.repository = FakeReports()
+
+    listing = client.get("/api/v1/documents")
+    assert listing.status_code == 200
+    assert listing.json()[0]["report_year"] == 2025
+
+    pdf = client.get("/api/v1/documents/000333-2025-annual/pdf")
+    assert pdf.status_code == 200
+    assert pdf.headers["content-type"].startswith("application/pdf")

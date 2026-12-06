@@ -6,13 +6,17 @@ readiness, and deterministic calculations are available from the start.
 
 from __future__ import annotations
 
+import json
 import time
 import uuid
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from fincite import __version__
@@ -26,6 +30,7 @@ from fincite.calculation.service import (
 from fincite.citation.service import (
     EvidenceError,
     EvidenceRegistry,
+    extract_numbers,
     render_citations,
     validate_claims,
 )
@@ -129,11 +134,13 @@ class MetricPoint(BaseModel):
     unit: str
     display: str
     evidence_id: str
+    document_id: str
     chunk_id: str
     pdf_page: int
     reported_page: str | None
     section: str | None
     source_label: str
+    snippet: str
 
 
 class MetricCalculation(BaseModel):
@@ -166,12 +173,15 @@ class AskClaim(BaseModel):
 
 class AskSource(BaseModel):
     evidence_id: str
+    document_id: str
     chunk_id: str
     year: int
     pdf_page: int
     reported_page: str | None
     section: str | None
     source_label: str
+    snippet: str
+    pdf_url: str
 
 
 class AskResponse(BaseModel):
@@ -185,6 +195,15 @@ class AskResponse(BaseModel):
     claims: list[AskClaim]
     sources: list[AskSource]
     latency_ms: int
+
+
+class DocumentInfo(BaseModel):
+    document_id: str
+    report_year: int
+    title: str
+    page_count: int
+    quality_status: str
+    pdf_url: str
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -376,6 +395,44 @@ def search(req: SearchRequest, request: Request) -> SearchResponse:
     return SearchResponse(query=req.query, retrieval_mode=mode, results=results)
 
 
+@app.get("/api/v1/documents", response_model=list[DocumentInfo])
+def documents(request: Request) -> list[DocumentInfo]:
+    try:
+        rows = _get_repository(request).list_reports()
+    except DatabaseError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return [
+        DocumentInfo(
+            document_id=str(row["document_id"]),
+            report_year=int(row["report_year"]),
+            title=str(row["title"]),
+            page_count=int(row["page_count"]),
+            quality_status=str(row["quality_status"]),
+            pdf_url=f"/api/v1/documents/{row['document_id']}/pdf",
+        )
+        for row in rows
+    ]
+
+
+@app.get("/api/v1/documents/{document_id}/pdf")
+def document_pdf(document_id: str, request: Request) -> FileResponse:
+    current = getattr(request.app.state, "settings", settings)
+    try:
+        row = _get_repository(request).get_report(document_id)
+    except DatabaseError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if row is None:
+        raise HTTPException(status_code=404, detail="document not found")
+    raw_dir = (current.data_dir / "raw_pdfs" / "midea").resolve()
+    path = (raw_dir / str(row["file_name"])).resolve()
+    if path.parent != raw_dir or not path.is_file():
+        raise HTTPException(status_code=404, detail="PDF file not found")
+    return FileResponse(
+        path=path,
+        media_type="application/pdf",
+    )
+
+
 @app.post("/api/v1/metrics/query", response_model=MetricQueryResponse)
 def query_metrics(req: MetricQueryRequest, request: Request) -> MetricQueryResponse:
     current = getattr(request.app.state, "settings", settings)
@@ -428,11 +485,13 @@ def query_metrics(req: MetricQueryRequest, request: Request) -> MetricQueryRespo
             unit=str(row["unit"]),
             display=str(row["display_value"]),
             evidence_id=registered.evidence_id,
+            document_id=evidence.document_id,
             chunk_id=evidence.chunk_id,
             pdf_page=evidence.pdf_page,
             reported_page=evidence.reported_page,
             section=evidence.section,
             source_label=evidence.source_label,
+            snippet=evidence.text,
         )
         points.append(point)
         by_year[evidence.year] = (point, Decimal(str(row["value_decimal"])))
@@ -526,6 +585,46 @@ def ask(req: AskRequest, request: Request) -> AskResponse:
     )
 
 
+@app.post("/api/v1/ask/stream")
+def ask_stream(req: AskRequest, request: Request) -> StreamingResponse:
+    def event(name: str, payload: dict) -> str:
+        return f"event: {name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+    def generate():
+        yield event("status", {"stage": "accepted", "label": "正在识别问题与资料范围"})
+        try:
+            result = ask(req, request)
+            yield event("status", {"stage": "validated", "label": "证据与引用校验完成"})
+            yield event("done", {"result": result.model_dump()})
+        except HTTPException as exc:
+            yield event(
+                "error",
+                {
+                    "status": exc.status_code,
+                    "message": str(exc.detail),
+                    "retryable": exc.status_code >= 500,
+                },
+            )
+        except Exception as exc:  # noqa: BLE001
+            yield event(
+                "error",
+                {
+                    "status": 500,
+                    "message": f"请求处理失败：{exc}",
+                    "retryable": True,
+                },
+            )
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 def _metric_ask_response(
     *,
     request_id: str,
@@ -553,12 +652,17 @@ def _metric_ask_response(
         )
         sources_by_id[point.evidence_id] = AskSource(
             evidence_id=point.evidence_id,
+            document_id=point.document_id,
             chunk_id=point.chunk_id,
             year=point.year,
             pdf_page=point.pdf_page,
             reported_page=point.reported_page,
             section=point.section,
             source_label=point.source_label,
+            snippet=point.snippet,
+            pdf_url=(
+                f"/api/v1/documents/{point.document_id}/pdf#page={point.pdf_page}"
+            ),
         )
     for calculation in result.calculations:
         statements.append(
@@ -673,18 +777,26 @@ def _general_ask_response(
         registry,
         base_url=current_base_url(request),
     )
-    sources = [
-        AskSource(
-            evidence_id=citation.evidence_id,
-            chunk_id=citation.chunk_id,
-            year=citation.year,
-            pdf_page=citation.pdf_page,
-            reported_page=citation.reported_page,
-            section=citation.section,
-            source_label=citation.label,
+    sources = []
+    for citation in citations:
+        evidence = registry.get(citation.evidence_id)
+        sources.append(
+            AskSource(
+                evidence_id=citation.evidence_id,
+                document_id=evidence.document_id,
+                chunk_id=citation.chunk_id,
+                year=citation.year,
+                pdf_page=citation.pdf_page,
+                reported_page=citation.reported_page,
+                section=citation.section,
+                source_label=citation.label,
+                snippet=evidence.text,
+                pdf_url=(
+                    f"/api/v1/documents/{evidence.document_id}/pdf"
+                    f"#page={citation.pdf_page}"
+                ),
+            )
         )
-        for citation in citations
-    ]
     answer = " ".join(
         f"{claim.text} [{'、'.join(claim.evidence_ids)}]" for claim in validated
     )
@@ -718,7 +830,9 @@ def _claim_drafts(payload: dict) -> list[ClaimDraft]:
     drafts = []
     for item in raw_claims:
         numbers = tuple(
-            Decimal(str(value).replace(",", "")) for value in item.get("numbers", [])
+            value
+            for raw in item.get("numbers", [])
+            for value in extract_numbers(str(raw))
         )
         drafts.append(
             ClaimDraft(
@@ -793,3 +907,8 @@ def _required(value: Decimal | None, name: str) -> Decimal:
 
 def _missing(name: str) -> Decimal:
     raise CalculationError(f"{name} is required for this operation")
+
+
+_web_dist = Path(__file__).resolve().parents[3] / "web" / "dist"
+if _web_dist.is_dir():
+    app.mount("/", StaticFiles(directory=_web_dist, html=True), name="web")

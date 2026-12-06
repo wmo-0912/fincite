@@ -77,10 +77,10 @@ class Settings:
                 "https://dashscope.aliyuncs.com/compatible-mode/v1",
             ),
             qwen_api_key=os.getenv("QWEN_API_KEY", ""),
-            qwen_primary_model=os.getenv("QWEN_PRIMARY_MODEL", "Qwen3.8max"),
+            qwen_primary_model=os.getenv("QWEN_PRIMARY_MODEL", "qwen3.8-max"),
             qwen_fallback_model=os.getenv(
                 "QWEN_FALLBACK_MODEL",
-                "deepseekv4.1flash",
+                "deepseek-v4.1-flash",
             ),
             qwen_timeout_seconds=float(os.getenv("QWEN_TIMEOUT_SECONDS", "120")),
             qwen_max_output_tokens=int(os.getenv("QWEN_MAX_OUTPUT_TOKENS", "1200")),

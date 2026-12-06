@@ -1,0 +1,321 @@
+import {useEffect, useMemo, useRef, useState} from "react";
+import {
+  type AskResponse,
+  type AskSource,
+  type DocumentInfo,
+  type ReadyResponse,
+  askStream,
+  getDocuments,
+  getReady,
+} from "./api";
+
+const EXAMPLES = [
+  "比较2022—2025年营业收入和同比变化",
+  "2024年年报如何描述研发投入的变化？",
+  "2025年归母净利润是多少",
+  "年报是否披露了公司2030年营业收入目标？",
+];
+
+const METRICS = [
+  ["营业收入", "比较2022—2025年营业收入"],
+  ["归母净利润", "比较2022—2025年归母净利润"],
+  ["研发投入", "2024年年报如何描述研发投入的变化？"],
+  ["经营现金流", "比较2022—2025年经营现金流"],
+];
+
+export default function App() {
+  const initialQuestion =
+    new URLSearchParams(window.location.search).get("q") ?? EXAMPLES[0];
+  const [question, setQuestion] = useState(initialQuestion);
+  const [answer, setAnswer] = useState<AskResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState("准备就绪");
+  const [error, setError] = useState<string | null>(null);
+  const [ready, setReady] = useState<ReadyResponse | null>(null);
+  const [documents, setDocuments] = useState<DocumentInfo[]>([]);
+  const [selectedSource, setSelectedSource] = useState<AskSource | null>(null);
+  const autoAsked = useRef(false);
+
+  useEffect(() => {
+    Promise.all([getReady(), getDocuments()])
+      .then(([readyData, documentData]) => {
+        setReady(readyData);
+        setDocuments(documentData);
+      })
+      .catch((reason: Error) => setError(reason.message));
+  }, []);
+
+  useEffect(() => {
+    const linkedQuestion = new URLSearchParams(window.location.search).get("q");
+    if (linkedQuestion && !autoAsked.current) {
+      autoAsked.current = true;
+      void submit(linkedQuestion);
+    }
+  }, []);
+
+  const sourceById = useMemo(() => {
+    const map = new Map<string, AskSource>();
+    answer?.sources.forEach((source) => map.set(source.evidence_id, source));
+    return map;
+  }, [answer]);
+
+  async function submit(nextQuestion = question) {
+    const trimmed = nextQuestion.trim();
+    if (!trimmed || loading) return;
+    setQuestion(trimmed);
+    setLoading(true);
+    setError(null);
+    setAnswer(null);
+    setSelectedSource(null);
+    setStatus("正在提交问题");
+    try {
+      const result = await askStream(trimmed, setStatus);
+      setAnswer(result);
+      setStatus(result.status === "refused" ? "证据不足，已拒答" : "证据校验完成");
+      if (result.sources.length) setSelectedSource(result.sources[0]);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+      setStatus("请求失败");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <main className="app-shell">
+      <header className="topbar">
+        <div>
+          <p className="eyebrow">FINANCIAL EVIDENCE RAG</p>
+          <h1>FinCite</h1>
+        </div>
+        <div className="scope">
+          <span className="company-dot" />
+          美的集团 000333
+          <span className="scope-years">2022—2025</span>
+        </div>
+        <div className={`ready-pill ${ready?.status ?? "unknown"}`}>
+          {ready?.status === "ready" ? "系统就绪" : ready?.status ?? "检查中"}
+        </div>
+      </header>
+
+      <section className="workspace">
+        <aside className="library-panel">
+          <div className="panel-heading">
+            <span>资料库</span>
+            <strong>{documents.length} 份年报</strong>
+          </div>
+          <div className="document-list">
+            {documents.map((document) => (
+              <a
+                key={document.document_id}
+                href={document.pdf_url}
+                target="_blank"
+                rel="noreferrer"
+                className="document-card"
+              >
+                <span>{document.report_year}</span>
+                <div>
+                  <strong>年度报告全文</strong>
+                  <small>{document.page_count} 页 · {document.quality_status}</small>
+                </div>
+              </a>
+            ))}
+          </div>
+          <div className="panel-heading metric-heading">
+            <span>快捷分析</span>
+          </div>
+          <div className="metric-grid">
+            {METRICS.map(([label, query]) => (
+              <button key={label} onClick={() => submit(query)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {ready?.reasons.length ? (
+            <div className="warning-box">
+              <strong>运行提示</strong>
+              {ready.reasons.map((reason) => <p key={reason}>{reason}</p>)}
+            </div>
+          ) : null}
+        </aside>
+
+        <section className="conversation-panel">
+          <div className="conversation-heading">
+            <div>
+              <p className="eyebrow">TRACEABLE ANALYST</p>
+              <h2>从年报提问，到原文核对</h2>
+            </div>
+            <span className="status-text">{status}</span>
+          </div>
+
+          <div className="example-row">
+            {EXAMPLES.slice(0, 3).map((example) => (
+              <button key={example} onClick={() => submit(example)}>
+                {example}
+              </button>
+            ))}
+          </div>
+
+          <div className="answer-area">
+            {loading ? <LoadingState status={status} /> : null}
+            {error ? <div className="error-card">{error}</div> : null}
+            {answer ? (
+              <AnswerCard answer={answer} onSelectSource={setSelectedSource} />
+            ) : !loading && !error ? (
+              <WelcomeState />
+            ) : null}
+          </div>
+
+          <form
+            className="composer"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            <textarea
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              placeholder="询问美的集团年报中的财务指标、业务表现或管理层解释…"
+              rows={3}
+            />
+            <div className="composer-footer">
+              <span>回答仅基于 2022—2025 年年报，不构成投资建议</span>
+              <button type="submit" disabled={loading || !question.trim()}>
+                {loading ? "分析中" : "提问"}
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <aside className="evidence-panel">
+          <div className="panel-heading">
+            <span>证据与原文</span>
+            <strong>{answer?.sources.length ?? 0} 处引用</strong>
+          </div>
+          <div className="source-list">
+            {answer?.sources.map((source) => (
+              <button
+                key={source.evidence_id}
+                className={selectedSource?.evidence_id === source.evidence_id ? "active" : ""}
+                onClick={() => setSelectedSource(source)}
+              >
+                <span>{source.evidence_id}</span>
+                <div>
+                  <strong>{source.year} 年报</strong>
+                  <small>
+                    PDF 第 {source.pdf_page} 页
+                    {source.reported_page ? ` · 正文第 ${source.reported_page} 页` : ""}
+                  </small>
+                  <p className="source-snippet">
+                    {source.snippet.replace(/\s+/g, " ").slice(0, 150)}
+                  </p>
+                </div>
+              </button>
+            ))}
+            {!answer?.sources.length ? <p className="empty-copy">回答后将在这里列出真实引用。</p> : null}
+          </div>
+
+          {selectedSource ? (
+            <div className="pdf-preview">
+              <div className="pdf-preview-heading">
+                <div>
+                  <strong>{selectedSource.source_label}</strong>
+                  <small>{selectedSource.section ?? "章节未识别"}</small>
+                </div>
+                <a href={selectedSource.pdf_url} target="_blank" rel="noreferrer">
+                  新窗口打开
+                </a>
+              </div>
+              <iframe
+                title={selectedSource.source_label}
+                src={selectedSource.pdf_url}
+              />
+            </div>
+          ) : (
+            <div className="evidence-placeholder">
+              <span>E</span>
+              <p>引用页码由 MySQL chunk 元数据生成，模型不能自行编造。</p>
+            </div>
+          )}
+        </aside>
+      </section>
+    </main>
+  );
+}
+
+function AnswerCard({
+  answer,
+  onSelectSource,
+}: {
+  answer: AskResponse;
+  onSelectSource: (source: AskSource) => void;
+}) {
+  return (
+    <article className={`answer-card ${answer.status}`}>
+      <div className="answer-meta">
+        <span>{answer.route === "metric" ? "确定性指标" : answer.route === "general" ? "证据问答" : "拒答"}</span>
+        <span>{answer.retrieval_mode}</span>
+        <span>{answer.model}</span>
+        <span>{answer.latency_ms} ms</span>
+      </div>
+      <p className="answer-copy">{answer.answer}</p>
+      {answer.claims.length ? (
+        <div className="claim-list">
+          {answer.claims.map((claim) => (
+            <div key={claim.claim_id} className="claim-row">
+              <span>{claim.claim_id}</span>
+              <p>{claim.text}</p>
+              <div>
+                {claim.evidence_ids.map((evidenceId) => {
+                  const source = answer.sources.find(
+                    (item) => item.evidence_id === evidenceId,
+                  );
+                  return (
+                    <button
+                      key={evidenceId}
+                      disabled={!source}
+                      onClick={() => source && onSelectSource(source)}
+                    >
+                      {evidenceId}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <footer>
+        基于当前收录年报生成。引用合法不等于投资建议。
+      </footer>
+    </article>
+  );
+}
+
+function WelcomeState() {
+  return (
+    <div className="welcome-card">
+      <p className="eyebrow">HOW IT WORKS</p>
+      <h3>先检索证据，再生成答案</h3>
+      <div className="flow-grid">
+        <div><span>01</span>BM25 + BGE 混合检索</div>
+        <div><span>02</span>MySQL 指标与页码绑定</div>
+        <div><span>03</span>千问双模型结构化输出</div>
+        <div><span>04</span>证据 ID 与数字校验</div>
+      </div>
+    </div>
+  );
+}
+
+function LoadingState({status}: {status: string}) {
+  return (
+    <div className="loading-card">
+      <span className="pulse" />
+      <div>
+        <strong>{status}</strong>
+        <p>正在检查年报证据、模型输出和引用。</p>
+      </div>
+    </div>
+  );
+}

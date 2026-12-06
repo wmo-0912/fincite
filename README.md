@@ -94,8 +94,8 @@ FinCite 是一个面向个人投研学习、课程展示和软件工程实习作
 | MySQL 持久化 | 已完成：报告、页面、chunk、指标、向量和索引运行记录 |
 | 检索 | 已完成 BM25 + BGE 向量混合检索 |
 | 指标分析 | 已完成 24 个核心指标及同比证据 |
-| 问答生成 | 已完成千问平台双模型、claim 校验与拒答；待配置 API Key 实测 |
-| 前端 | 待开发 |
+| 问答生成 | 已完成千问平台双模型、claim 校验与拒答；已实测 qwen3.8-max |
+| 前端 | 已完成 React 问答、证据摘要、PDF 入口和指标快捷分析 |
 | 黄金集与评测 | 待构建 |
 | 部署与演示 | 待完成 |
 
@@ -114,6 +114,10 @@ python -m venv .venv
 .\.venv\Scripts\python.exe scripts\build_dense_index.py
 .\.venv\Scripts\python.exe scripts\build_metrics.py
 .\.venv\Scripts\python.exe -m pytest
+cd web
+npm ci
+npm run build
+cd ..
 .\.venv\Scripts\python.exe -m uvicorn fincite.api.app:app --reload
 ```
 
@@ -122,9 +126,12 @@ python -m venv .venv
 - `GET /health`
 - `GET /api/v1/ready`
 - `POST /api/v1/ask`
+- `POST /api/v1/ask/stream`
 - `POST /api/v1/search`
 - `POST /api/v1/metrics/query`
 - `POST /api/v1/metrics/calculate`
+- `GET /api/v1/documents`
+- `GET /api/v1/documents/{document_id}/pdf`
 
 持久化使用本机 MySQL `fincite` 数据库。原始 PDF、模型、pip 缓存和临时文件位于
 `D:\project\fincite`，不写入 C 盘用户缓存或仓库历史。
@@ -134,8 +141,8 @@ python -m venv .venv
 ```text
 QWEN_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 QWEN_API_KEY=your-api-key
-QWEN_PRIMARY_MODEL=Qwen3.8max
-QWEN_FALLBACK_MODEL=deepseekv4.1flash
+QWEN_PRIMARY_MODEL=qwen3.8-max
+QWEN_FALLBACK_MODEL=deepseek-v4.1-flash
 ```
 
 主模型调用失败时自动尝试备用模型。若平台实际模型 ID 与本配置不同，只需修改

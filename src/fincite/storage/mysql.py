@@ -423,6 +423,39 @@ class ReportRepository:
         value = row["manifest_json"]
         return json.loads(value) if isinstance(value, str) else value
 
+    def get_report(self, document_id: str) -> dict[str, Any] | None:
+        connection = self.database.connect(autocommit=True)
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT document_id, company_code, report_year, title,
+                           file_name, sha256, page_count, quality_status
+                    FROM reports
+                    WHERE document_id=%s
+                    """,
+                    (document_id,),
+                )
+                return cursor.fetchone()
+        finally:
+            connection.close()
+
+    def list_reports(self) -> list[dict[str, Any]]:
+        connection = self.database.connect(autocommit=True)
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT document_id, company_code, report_year, title,
+                           file_name, sha256, page_count, quality_status
+                    FROM reports
+                    ORDER BY report_year
+                    """
+                )
+                return cursor.fetchall()
+        finally:
+            connection.close()
+
 
 def _mysql_datetime(value: str) -> datetime:
     parsed = datetime.fromisoformat(value)
