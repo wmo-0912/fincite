@@ -152,6 +152,10 @@ QWEN_FALLBACK_MODEL=deepseek-v4.1-flash
 页面 any-hit 30/30、数值匹配 30/30、引用合法性 35/35、拒答 5/5；该结果不覆盖
 完整开放式问答，不能等同为项目总准确率。
 
+4 道文本题的双模型真实对照见
+[evals/TEXT_MODEL_COMPARISON.md](evals/TEXT_MODEL_COMPARISON.md)：
+两个模型均为关键值 4/4、引用合法 4/4，`deepseek-v4.1-flash` 平均延迟明显更低。
+
 每轮开发结束可运行：
 
 ```powershell

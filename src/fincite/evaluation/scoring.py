@@ -21,9 +21,18 @@ def score_record(gold: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]
         expected_values = [expected_display]
     else:
         expected_values = expected_display or []
+    expected_all = list(gold.get("expected_all") or [])
+    expected_any = list(gold.get("expected_any") or [])
     answer = str(result.get("answer") or "")
     refused = bool(result.get("refused"))
-    answer_match = all(value in answer for value in expected_values) if expected_values else None
+    if expected_all:
+        answer_match = all(value in answer for value in expected_all)
+    elif expected_any:
+        answer_match = any(value in answer for value in expected_any)
+    elif expected_values:
+        answer_match = all(value in answer for value in expected_values)
+    else:
+        answer_match = None
     citation_validity = all(
         source.get("chunk_id") and source.get("pdf_page")
         for source in sources
@@ -41,6 +50,8 @@ def score_record(gold: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]
         "answer_match": answer_match,
         "answer": answer,
         "expected_display": expected_values,
+        "expected_all": expected_all,
+        "expected_any": expected_any,
         "citation_count": len(sources),
         "citation_validity": citation_validity,
         "must_refuse": must_refuse,

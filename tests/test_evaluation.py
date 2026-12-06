@@ -38,3 +38,22 @@ def test_score_and_summarize_metric_and_refusal() -> None:
     assert summary["any_hit_at_5"]["value"] == 1.0
     assert summary["answer_match"]["value"] == 1.0
     assert summary["refusal_accuracy"]["value"] == 1.0
+
+
+def test_expected_any_and_expected_all_are_supported() -> None:
+    gold = {
+        "id": "t1",
+        "type": "text",
+        "required_pages": [{"year": 2025, "pdf_page": 9}],
+        "expected_all": ["A", "B"],
+        "expected_any": ["unused"],
+        "must_refuse": False,
+    }
+    result = {
+        "answer": "A and B",
+        "sources": [{"year": 2025, "pdf_page": 9, "chunk_id": "c1"}],
+        "refused": False,
+        "status": "answered",
+        "latency_ms": 1,
+    }
+    assert score_record(gold, result)["answer_match"] is True

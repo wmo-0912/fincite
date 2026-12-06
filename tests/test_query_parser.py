@@ -27,3 +27,12 @@ def test_deducted_profit_alias_wins_over_parent_profit() -> None:
         allowed_years=(2022, 2023, 2024, 2025),
     )
     assert plan.metric_key == "net_profit_deducted"
+
+
+def test_explanation_question_does_not_route_to_metric_only() -> None:
+    plan = parse_query(
+        "2023年经营活动现金流量净额变化的主要原因是什么",
+        explicit_years=None,
+        allowed_years=(2022, 2023, 2024, 2025),
+    )
+    assert plan.metric_key is None

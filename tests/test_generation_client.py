@@ -43,3 +43,23 @@ def test_gateway_reports_both_model_failures(settings_factory) -> None:
     gateway = QwenGateway(settings, client=client)
     with pytest.raises(ModelCallError):
         gateway.complete_json(system="system", user="user")
+
+
+def test_gateway_retries_without_json_response_format(settings_factory) -> None:
+    class ModeFallbackCompletions:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def create(self, **kwargs):
+            self.calls += 1
+            content = "" if "response_format" in kwargs else '{"refused": true, "claims": []}'
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content=content))]
+            )
+
+    settings = settings_factory(qwen_api_key="test")
+    completions = ModeFallbackCompletions()
+    client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+    result = QwenGateway(settings, client=client).complete_json(system="s", user="u")
+    assert result.payload["refused"] is True
+    assert completions.calls == 2

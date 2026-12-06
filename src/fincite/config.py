@@ -83,7 +83,7 @@ class Settings:
                 "deepseek-v4.1-flash",
             ),
             qwen_timeout_seconds=float(os.getenv("QWEN_TIMEOUT_SECONDS", "120")),
-            qwen_max_output_tokens=int(os.getenv("QWEN_MAX_OUTPUT_TOKENS", "1200")),
+            qwen_max_output_tokens=int(os.getenv("QWEN_MAX_OUTPUT_TOKENS", "2000")),
             api_token=os.getenv("RAG_API_TOKEN") or None,
             rate_limit_per_minute=int(os.getenv("RAG_RATE_LIMIT", "10")),
             max_model_calls=int(os.getenv("RAG_MAX_MODEL_CALLS", "3")),

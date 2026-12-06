@@ -25,6 +25,8 @@ METRIC_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("revenue", ("营业总收入", "营业收入", "营收")),
 )
 
+EXPLANATION_TERMS = ("原因", "为什么", "如何解释", "主要系", "变动说明", "驱动因素")
+
 METRIC_LABELS = {
     "revenue": "营业收入",
     "net_profit_parent": "归母净利润",
@@ -76,6 +78,8 @@ def parse_query(
         if any(alias.upper() in upper for alias in aliases):
             metric_key = key
             break
+    if any(term in question for term in EXPLANATION_TERMS):
+        metric_key = None
     company = next(
         (name for name in OUT_OF_SCOPE_COMPANIES if name in question),
         None,
