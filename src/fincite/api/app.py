@@ -23,7 +23,10 @@ from fincite.calculation.service import (
     share,
     yoy,
 )
+from fincite.citation.service import EvidenceRegistry
 from fincite.config import get_settings
+from fincite.domain.models import BoundingBox, Evidence
+from fincite.retrieval.lexical import LexicalIndex, RetrievalError
 
 settings = get_settings()
 
@@ -74,6 +77,31 @@ class CalculationResponse(BaseModel):
     display: str
 
 
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=1000)
+    years: list[int] | None = None
+    top_k: int = Field(default=5, ge=1, le=20)
+
+
+class SearchEvidence(BaseModel):
+    evidence_id: str
+    chunk_id: str
+    document_id: str
+    year: int
+    pdf_page: int
+    reported_page: str | None
+    section: str | None
+    snippet: str
+    score: float
+    source_label: str
+    bbox: list[float] | None
+
+
+class SearchResponse(BaseModel):
+    query: str
+    results: list[SearchEvidence]
+
+
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     return HealthResponse(status="ok", version=__version__)
@@ -102,6 +130,10 @@ def ready(request: Request) -> ReadyResponse:
         reasons.append(f"missing report years: {missing_years}")
     if manifest.get("malformed_chunks", 0):
         reasons.append("index contains malformed chunks")
+    if manifest and int(manifest.get("chunks", 0)) == 0:
+        reasons.append("index contains no chunks")
+    if manifest and not manifest.get("dense", False):
+        reasons.append("dense retrieval is not built; lexical search only")
 
     status: Literal["ready", "degraded", "not_ready"]
     if not manifest:
@@ -119,6 +151,76 @@ def ready(request: Request) -> ReadyResponse:
         missing_years=missing_years,
         reasons=reasons,
     )
+
+
+def _get_lexical_index(request: Request) -> LexicalIndex:
+    cached = getattr(request.app.state, "lexical_index", None)
+    if cached is not None:
+        return cached
+    current = getattr(request.app.state, "settings", settings)
+    try:
+        index = LexicalIndex.from_dir(current.data_dir / "chunks")
+    except RetrievalError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    request.app.state.lexical_index = index
+    return index
+
+
+@app.post("/api/v1/search", response_model=SearchResponse)
+def search(req: SearchRequest, request: Request) -> SearchResponse:
+    current = getattr(request.app.state, "settings", settings)
+    allowed_years = set(current.report_years)
+    if req.years and not set(req.years).issubset(allowed_years):
+        raise HTTPException(
+            status_code=422,
+            detail=f"years must be within {sorted(allowed_years)}",
+        )
+    index = _get_lexical_index(request)
+    try:
+        hits = index.search(
+            req.query,
+            top_k=req.top_k,
+            years=set(req.years) if req.years else None,
+        )
+    except RetrievalError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    registry = EvidenceRegistry()
+    results: list[SearchEvidence] = []
+    for hit in hits:
+        chunk = hit.chunk
+        bbox = chunk.get("bbox")
+        evidence = Evidence(
+            chunk_id=str(chunk["chunk_id"]),
+            document_id=str(chunk["document_id"]),
+            company_code=str(chunk["company_code"]),
+            year=int(chunk["year"]),
+            pdf_page=int(chunk["pdf_page"]),
+            reported_page=chunk.get("reported_page"),
+            section=chunk.get("section"),
+            chunk_type=str(chunk.get("chunk_type", "text")),
+            text=str(chunk["text"]),
+            bbox=BoundingBox(*bbox) if bbox else None,
+            score=min(max(hit.score, 0.0), 1.0),
+            chunk_hash=chunk.get("chunk_hash"),
+        )
+        registered = registry.register(evidence)
+        results.append(
+            SearchEvidence(
+                evidence_id=registered.evidence_id,
+                chunk_id=evidence.chunk_id,
+                document_id=evidence.document_id,
+                year=evidence.year,
+                pdf_page=evidence.pdf_page,
+                reported_page=evidence.reported_page,
+                section=evidence.section,
+                snippet=evidence.text,
+                score=hit.score,
+                source_label=evidence.source_label,
+                bbox=list(evidence.bbox.as_tuple()) if evidence.bbox else None,
+            )
+        )
+    return SearchResponse(query=req.query, results=results)
 
 
 @app.post("/api/v1/metrics/calculate", response_model=CalculationResponse)
