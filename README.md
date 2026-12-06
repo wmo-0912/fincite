@@ -155,6 +155,8 @@ QWEN_FALLBACK_MODEL=deepseek-v4.1-flash
 4 道文本题的双模型真实对照见
 [evals/TEXT_MODEL_COMPARISON.md](evals/TEXT_MODEL_COMPARISON.md)：
 两个模型均为关键值 4/4、引用合法 4/4，`deepseek-v4.1-flash` 平均延迟明显更低。
+原始检索候选本身为页面 all-gold 4/4；回答引用页 all-gold 为 3/4，差异来自模型
+未引用第二个候选页，详见 [检索对照](D:\project\fincite\evals\RETRIEVAL_ADJACENT.md)。
 
 每轮开发结束可运行：
 

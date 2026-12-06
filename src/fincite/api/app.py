@@ -46,6 +46,7 @@ from fincite.query.parser import METRIC_LABELS, parse_query
 from fincite.retrieval.dense import DenseIndex, SentenceTransformerEmbedder
 from fincite.retrieval.hybrid import HybridIndex
 from fincite.retrieval.lexical import LexicalIndex, RetrievalError
+from fincite.retrieval.page_context import expand_adjacent_pages
 from fincite.storage.mysql import DatabaseError, MySQLDatabase, ReportRepository
 
 settings = get_settings()
@@ -101,6 +102,7 @@ class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=1000)
     years: list[int] | None = None
     top_k: int = Field(default=5, ge=1, le=20)
+    expand_adjacent: bool = True
 
 
 class SearchEvidence(BaseModel):
@@ -356,6 +358,9 @@ def search(req: SearchRequest, request: Request) -> SearchResponse:
     except RetrievalError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    chunks = index.lexical.chunks if isinstance(index, HybridIndex) else index.chunks
+    if req.expand_adjacent:
+        hits = expand_adjacent_pages(hits, chunks)
     registry = EvidenceRegistry()
     results: list[SearchEvidence] = []
     for hit in hits:
@@ -706,6 +711,8 @@ def _general_ask_response(
     except RetrievalError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     retrieval_mode = "hybrid" if isinstance(index, HybridIndex) else "bm25"
+    chunks = index.lexical.chunks if isinstance(index, HybridIndex) else index.chunks
+    hits = expand_adjacent_pages(hits, chunks)
     if not hits:
         return _refusal_response(
             request_id=request_id,
