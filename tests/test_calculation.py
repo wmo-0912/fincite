@@ -7,7 +7,7 @@ from fincite.calculation.service import CalculationError, cagr, delta, share, yo
 
 def test_yoy_and_share_use_decimal() -> None:
     assert yoy("115.5", "100").result == Decimal("0.155")
-    assert share("25", "200").display == "12.5%"
+    assert share("25", "200").display == "12.50%"
 
 
 def test_delta_and_cagr() -> None:

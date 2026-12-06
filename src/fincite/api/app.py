@@ -6,9 +6,7 @@ readiness, and deterministic calculations are available from the start.
 
 from __future__ import annotations
 
-import json
 from decimal import Decimal
-from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
@@ -26,7 +24,10 @@ from fincite.calculation.service import (
 from fincite.citation.service import EvidenceRegistry
 from fincite.config import get_settings
 from fincite.domain.models import BoundingBox, Evidence
+from fincite.retrieval.dense import DenseIndex, SentenceTransformerEmbedder
+from fincite.retrieval.hybrid import HybridIndex
 from fincite.retrieval.lexical import LexicalIndex, RetrievalError
+from fincite.storage.mysql import DatabaseError, MySQLDatabase, ReportRepository
 
 settings = get_settings()
 
@@ -99,7 +100,38 @@ class SearchEvidence(BaseModel):
 
 class SearchResponse(BaseModel):
     query: str
+    retrieval_mode: str
     results: list[SearchEvidence]
+
+
+class MetricQueryRequest(BaseModel):
+    metric: str = Field(min_length=1, max_length=64)
+    years: list[int] | None = None
+
+
+class MetricPoint(BaseModel):
+    year: int
+    value: str
+    unit: str
+    display: str
+    evidence_id: str
+    chunk_id: str
+    pdf_page: int
+    source_label: str
+
+
+class MetricCalculation(BaseModel):
+    name: str
+    expression: str
+    result: str
+    display: str
+    evidence_ids: list[str]
+
+
+class MetricQueryResponse(BaseModel):
+    metric: str
+    points: list[MetricPoint]
+    calculations: list[MetricCalculation]
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -107,20 +139,31 @@ def health() -> HealthResponse:
     return HealthResponse(status="ok", version=__version__)
 
 
-def _read_index_manifest(data_dir: Path) -> dict:
-    manifest_path = data_dir / "index" / "manifest.json"
-    if not manifest_path.is_file():
-        return {}
+def _get_repository(request: Request) -> ReportRepository:
+    cached = getattr(request.app.state, "repository", None)
+    if cached is None:
+        current = getattr(request.app.state, "settings", settings)
+        cached = ReportRepository(MySQLDatabase(current))
+        request.app.state.repository = cached
+    return cached
+
+
+def _get_index_manifest(request: Request) -> dict:
+    cached = getattr(request.app.state, "index_manifest", None)
+    if cached is not None:
+        return cached
     try:
-        return json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        manifest = _get_repository(request).latest_index_manifest()
+    except DatabaseError:
         return {}
+    request.app.state.index_manifest = manifest
+    return manifest
 
 
 @app.get("/api/v1/ready", response_model=ReadyResponse)
 def ready(request: Request) -> ReadyResponse:
     current = getattr(request.app.state, "settings", settings)
-    manifest = _read_index_manifest(current.data_dir)
+    manifest = _get_index_manifest(request)
     indexed_years = sorted(int(year) for year in manifest.get("years", []))
     missing_years = [year for year in current.report_years if year not in indexed_years]
     reasons: list[str] = []
@@ -157,13 +200,55 @@ def _get_lexical_index(request: Request) -> LexicalIndex:
     cached = getattr(request.app.state, "lexical_index", None)
     if cached is not None:
         return cached
-    current = getattr(request.app.state, "settings", settings)
     try:
-        index = LexicalIndex.from_dir(current.data_dir / "chunks")
-    except RetrievalError as exc:
+        chunks = getattr(request.app.state, "chunks", None)
+        if chunks is None:
+            chunks = _get_repository(request).load_chunks()
+        index = LexicalIndex(chunks)
+    except (DatabaseError, RetrievalError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     request.app.state.lexical_index = index
     return index
+
+
+def _get_search_index(
+    request: Request,
+) -> LexicalIndex | HybridIndex:
+    cached = getattr(request.app.state, "hybrid_index", None)
+    if cached is not None:
+        return cached
+    lexical = _get_lexical_index(request)
+    current = getattr(request.app.state, "settings", settings)
+    model_path = current.model_dir / current.embedding_model.rsplit("/", 1)[-1]
+    if not model_path.is_dir():
+        return lexical
+    try:
+        loaded = _get_repository(request).load_embeddings(
+            model_name=current.embedding_model
+        )
+        if loaded is None:
+            return lexical
+        chunk_ids, matrix = loaded
+        positions = {chunk_id: index for index, chunk_id in enumerate(chunk_ids)}
+        if len(positions) != len(lexical.chunks):
+            return lexical
+        ordered = matrix[
+            [positions[str(chunk["chunk_id"])] for chunk in lexical.chunks]
+        ]
+        embedder = SentenceTransformerEmbedder(
+            model_path,
+            cache_dir=current.model_dir.parent / "huggingface",
+            batch_size=current.embedding_batch_size,
+        )
+        hybrid = HybridIndex(
+            lexical,
+            DenseIndex(lexical.chunks, ordered, embedder),
+            alpha=current.hybrid_alpha,
+        )
+    except (DatabaseError, KeyError, OSError, RetrievalError, ValueError):
+        return lexical
+    request.app.state.hybrid_index = hybrid
+    return hybrid
 
 
 @app.post("/api/v1/search", response_model=SearchResponse)
@@ -175,7 +260,7 @@ def search(req: SearchRequest, request: Request) -> SearchResponse:
             status_code=422,
             detail=f"years must be within {sorted(allowed_years)}",
         )
-    index = _get_lexical_index(request)
+    index = _get_search_index(request)
     try:
         hits = index.search(
             req.query,
@@ -220,7 +305,94 @@ def search(req: SearchRequest, request: Request) -> SearchResponse:
                 bbox=list(evidence.bbox.as_tuple()) if evidence.bbox else None,
             )
         )
-    return SearchResponse(query=req.query, results=results)
+    mode = "hybrid" if isinstance(index, HybridIndex) else "bm25"
+    return SearchResponse(query=req.query, retrieval_mode=mode, results=results)
+
+
+@app.post("/api/v1/metrics/query", response_model=MetricQueryResponse)
+def query_metrics(req: MetricQueryRequest, request: Request) -> MetricQueryResponse:
+    current = getattr(request.app.state, "settings", settings)
+    allowed_years = set(current.report_years)
+    selected_years = set(req.years or allowed_years)
+    if not selected_years.issubset(allowed_years):
+        raise HTTPException(
+            status_code=422,
+            detail=f"years must be within {sorted(allowed_years)}",
+        )
+    injected = getattr(request.app.state, "metric_rows", None)
+    try:
+        rows = (
+            [
+                row
+                for row in injected
+                if row["metric_key"] == req.metric
+                and int(row["report_year"]) in selected_years
+            ]
+            if injected is not None
+            else _get_repository(request).load_metrics(
+                metric_key=req.metric,
+                years=selected_years,
+            )
+        )
+    except DatabaseError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not rows:
+        raise HTTPException(status_code=404, detail="metric series not found")
+
+    registry = EvidenceRegistry()
+    points: list[MetricPoint] = []
+    by_year: dict[int, tuple[MetricPoint, Decimal]] = {}
+    for row in rows:
+        evidence = Evidence(
+            chunk_id=str(row["chunk_id"]),
+            document_id=str(row["document_id"]),
+            company_code=current.company_code,
+            year=int(row["report_year"]),
+            pdf_page=int(row["pdf_page"]),
+            reported_page=row.get("reported_page"),
+            section=row.get("section"),
+            text=str(row["chunk_text"]),
+            bbox=BoundingBox(*row["bbox"]) if row.get("bbox") else None,
+        )
+        registered = registry.register(evidence)
+        point = MetricPoint(
+            year=evidence.year,
+            value=str(row["value_decimal"]),
+            unit=str(row["unit"]),
+            display=str(row["display_value"]),
+            evidence_id=registered.evidence_id,
+            chunk_id=evidence.chunk_id,
+            pdf_page=evidence.pdf_page,
+            source_label=evidence.source_label,
+        )
+        points.append(point)
+        by_year[evidence.year] = (point, Decimal(str(row["value_decimal"])))
+
+    calculations: list[MetricCalculation] = []
+    ordered = sorted(by_year)
+    for previous_year, current_year in zip(ordered, ordered[1:], strict=False):
+        previous_point, previous_value = by_year[previous_year]
+        current_point, current_value = by_year[current_year]
+        if previous_point.unit != "CNY" or current_point.unit != "CNY":
+            continue
+        try:
+            result = yoy(current_value, previous_value)
+        except CalculationError:
+            continue
+        calculations.append(
+            MetricCalculation(
+                name=result.name,
+                expression=result.expression,
+                result=str(result.result),
+                display=result.display,
+                evidence_ids=[previous_point.evidence_id, current_point.evidence_id],
+            )
+        )
+    return MetricQueryResponse(
+        metric=req.metric,
+        points=points,
+        calculations=calculations,
+    )
 
 
 @app.post("/api/v1/metrics/calculate", response_model=CalculationResponse)

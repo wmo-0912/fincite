@@ -1,4 +1,5 @@
 from dataclasses import replace
+from decimal import Decimal
 
 from fastapi.testclient import TestClient
 
@@ -18,6 +19,7 @@ def test_ready_reports_missing_index(tmp_path) -> None:
 
     settings = replace(app_module.settings, data_dir=tmp_path)
     app.state.settings = settings
+    app.state.index_manifest = {}
     response = client.get("/api/v1/ready")
     assert response.status_code == 200
     assert response.json()["status"] == "not_ready"
@@ -27,21 +29,14 @@ def test_ready_reports_missing_index(tmp_path) -> None:
 def test_ready_marks_lexical_only_index_as_degraded(tmp_path) -> None:
     from fincite.api import app as app_module
 
-    index_dir = tmp_path / "index"
-    index_dir.mkdir()
-    (index_dir / "manifest.json").write_text(
-        """
-        {
-          "engine": "bm25",
-          "dense": false,
-          "years": [2022, 2023, 2024, 2025],
-          "chunks": 10,
-          "malformed_chunks": 0
-        }
-        """,
-        encoding="utf-8",
-    )
     app.state.settings = replace(app_module.settings, data_dir=tmp_path)
+    app.state.index_manifest = {
+        "engine": "bm25",
+        "dense": False,
+        "years": [2022, 2023, 2024, 2025],
+        "chunks": 10,
+        "malformed_chunks": 0,
+    }
     response = client.get("/api/v1/ready")
     assert response.status_code == 200
     assert response.json()["status"] == "degraded"
@@ -54,7 +49,7 @@ def test_yoy_calculation_endpoint() -> None:
         json={"operation": "yoy", "current": "115.5", "previous": "100"},
     )
     assert response.status_code == 200
-    assert response.json()["display"] == "15.5%"
+    assert response.json()["display"] == "15.50%"
 
 
 def test_yoy_zero_denominator_returns_422() -> None:
@@ -91,6 +86,7 @@ def test_search_returns_request_scoped_evidence_ids(tmp_path) -> None:
     )
     app.state.settings = replace(app_module.settings, data_dir=tmp_path)
     app.state.lexical_index = None
+    app.state.chunks = [chunk]
     response = client.post(
         "/api/v1/search",
         json={"query": "2025年营业收入", "years": [2025], "top_k": 3},
@@ -99,3 +95,47 @@ def test_search_returns_request_scoped_evidence_ids(tmp_path) -> None:
     result = response.json()["results"][0]
     assert result["evidence_id"] == "E1"
     assert result["pdf_page"] == 12
+
+
+def test_metric_query_returns_year_series_and_yoy_evidence() -> None:
+    base = {
+        "metric_key": "revenue",
+        "unit": "CNY",
+        "document_id": "000333-2025-annual",
+        "chunk_id": "000333-2025-p009-c001",
+        "pdf_page": 9,
+        "row_label": "营业收入",
+        "column_label": "2025",
+        "chunk_text": "营业收入（千元） 456,451,731",
+        "reported_page": "9",
+        "section": "主要会计数据和财务指标",
+        "bbox": [0, 0, 595, 842],
+    }
+    app.state.metric_rows = [
+        {
+            **base,
+            "report_year": 2024,
+            "value_decimal": Decimal("407149600000"),
+            "display_value": "4071.50亿元",
+            "raw_value": "407,149,600",
+            "raw_unit": "千元",
+        },
+        {
+            **base,
+            "report_year": 2025,
+            "value_decimal": Decimal("456451731000"),
+            "display_value": "4564.52亿元",
+            "raw_value": "456,451,731",
+            "raw_unit": "千元",
+            "chunk_id": "000333-2025-p009-c002",
+        },
+    ]
+    response = client.post(
+        "/api/v1/metrics/query",
+        json={"metric": "revenue", "years": [2024, 2025]},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert [point["year"] for point in data["points"]] == [2024, 2025]
+    assert data["calculations"][0]["display"] == "12.11%"
+    assert set(data["calculations"][0]["evidence_ids"]) == {"E1", "E2"}

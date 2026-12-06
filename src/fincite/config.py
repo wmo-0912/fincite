@@ -21,6 +21,15 @@ class Settings:
     company_name: str
     report_years: tuple[int, ...]
     data_dir: Path
+    mysql_host: str
+    mysql_port: int
+    mysql_user: str
+    mysql_password: str
+    mysql_database: str
+    embedding_model: str
+    model_dir: Path
+    embedding_batch_size: int
+    hybrid_alpha: float
     generation_backend: str
     rag_base_url: str
     rag_model: str
@@ -31,6 +40,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> Settings:
+        _load_dotenv(Path(".env"))
         years = tuple(
             sorted(
                 {
@@ -50,6 +60,15 @@ class Settings:
             company_name=os.getenv("COMPANY_NAME", "美的集团"),
             report_years=years,
             data_dir=Path(os.getenv("DATA_DIR", "./data")),
+            mysql_host=os.getenv("MYSQL_HOST", "127.0.0.1"),
+            mysql_port=int(os.getenv("MYSQL_PORT", "3306")),
+            mysql_user=os.getenv("MYSQL_USER", "root"),
+            mysql_password=os.getenv("MYSQL_PASSWORD", ""),
+            mysql_database=os.getenv("MYSQL_DATABASE", "fincite"),
+            embedding_model=os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-zh-v1.5"),
+            model_dir=Path(os.getenv("MODEL_DIR", "./cache/models")),
+            embedding_batch_size=int(os.getenv("EMBEDDING_BATCH_SIZE", "32")),
+            hybrid_alpha=float(os.getenv("HYBRID_ALPHA", "0.5")),
             generation_backend=os.getenv("GENERATION_BACKEND", "ollama"),
             rag_base_url=os.getenv("RAG_BASE_URL", "http://127.0.0.1:11434/v1"),
             rag_model=os.getenv("RAG_MODEL", "qwen3:4b"),
@@ -68,3 +87,19 @@ def get_settings() -> Settings:
     """Return a fresh settings object for predictable tests."""
 
     return Settings.from_env()
+
+
+def _load_dotenv(path: Path) -> None:
+    """Load simple KEY=VALUE lines without overriding process variables."""
+
+    if not path.is_file():
+        return
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip("\"'")
+        if key:
+            os.environ.setdefault(key, value)

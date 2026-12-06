@@ -52,7 +52,7 @@ def yoy(current: Decimal | int | str, previous: Decimal | int | str) -> Calculat
     return CalculationResult(
         name="yoy",
         result=value,
-        display=f"{_plain(value * 100)}%",
+        display=_percent(value),
         expression=f"({_plain(current_dec)} - {_plain(previous_dec)}) / {_plain(previous_dec)}",
     )
 
@@ -68,7 +68,7 @@ def share(component: Decimal | int | str, total: Decimal | int | str) -> Calcula
     return CalculationResult(
         name="share",
         result=value,
-        display=f"{_plain(value * 100)}%",
+        display=_percent(value),
         expression=f"{_plain(component_dec)} / {_plain(total_dec)}",
     )
 
@@ -87,7 +87,7 @@ def cagr(start: Decimal | int | str, end: Decimal | int | str, periods: int) -> 
     return CalculationResult(
         name="cagr",
         result=value,
-        display=f"{_plain(value * 100)}%",
+        display=_percent(value),
         expression=f"({_plain(end_dec)} / {_plain(start_dec)}) ** (1 / {periods}) - 1",
     )
 
@@ -97,3 +97,8 @@ def _plain(value: Decimal) -> str:
     if normalized == normalized.to_integral():
         return format(normalized, "f").split(".")[0]
     return format(normalized, "f")
+
+
+def _percent(value: Decimal) -> str:
+    percent = (value * Decimal(100)).quantize(Decimal("0.01"))
+    return f"{percent}%"

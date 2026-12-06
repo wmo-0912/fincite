@@ -91,7 +91,9 @@ FinCite 是一个面向个人投研学习、课程展示和软件工程实习作
 | 领域骨架 | 已完成：页内切块、证据注册、引用校验、Decimal 计算 |
 | API 基线 | 已完成：健康检查、就绪检查、指标计算 |
 | 数据管线 | 已完成首版：4 份年报、1,139 页、3,186 个页内 chunk |
-| 检索 | 已完成 BM25；向量检索待开发 |
+| MySQL 持久化 | 已完成：报告、页面、chunk、指标、向量和索引运行记录 |
+| 检索 | 已完成 BM25 + BGE 向量混合检索 |
+| 指标分析 | 已完成 24 个核心指标及同比证据 |
 | 问答生成 | 待开发 |
 | 前端 | 待开发 |
 | 黄金集与评测 | 待构建 |
@@ -106,6 +108,11 @@ FinCite 是一个面向个人投研学习、课程展示和软件工程实习作
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe scripts\init_db.py
+.\.venv\Scripts\python.exe scripts\import_to_mysql.py --manifest data\manifests\midea_000333_reports.json
+.\.venv\Scripts\python.exe scripts\download_embedding_model.py
+.\.venv\Scripts\python.exe scripts\build_dense_index.py
+.\.venv\Scripts\python.exe scripts\build_metrics.py
 .\.venv\Scripts\python.exe -m pytest
 .\.venv\Scripts\python.exe -m uvicorn fincite.api.app:app --reload
 ```
@@ -115,7 +122,11 @@ python -m venv .venv
 - `GET /health`
 - `GET /api/v1/ready`
 - `POST /api/v1/search`
+- `POST /api/v1/metrics/query`
 - `POST /api/v1/metrics/calculate`
+
+持久化使用本机 MySQL `fincite` 数据库。原始 PDF、模型、pip 缓存和临时文件位于
+`D:\project\fincite`，不写入 C 盘用户缓存或仓库历史。
 
 每轮开发结束可运行：
 
