@@ -1,0 +1,39 @@
+# 评测数据集
+
+## 当前版本
+
+`v1` 是 **指标与拒答种子集**，不是完整的 80 题人工黄金集。
+
+| 文件 | 数量 | 来源 |
+| --- | ---: | --- |
+| `gold/metrics-v1.jsonl` | 30 | 6 个核心指标 × 4 个单年，加 6 个跨年题，由 MySQL 已抽取指标与页码生成 |
+| `gold/refusal-v1.jsonl` | 5 | 语料外公司和未收录年份的确定性规则题 |
+
+这些题用于验证路由、MySQL 指标、页码出处和拒答，不覆盖复杂跨页解释、
+业务分部口径、错误前提和大规模语义问法。
+
+## 运行
+
+```powershell
+.\.venv\Scripts\python.exe scripts\build_metric_gold.py
+.\.venv\Scripts\python.exe scripts\evaluate.py `
+  evals\gold\metrics-v1.jsonl `
+  evals\gold\refusal-v1.jsonl `
+  --name metrics-seed-v3
+```
+
+结果写入 `evals/results/`，该目录不进入 Git。运行结果包含：
+
+- Git SHA
+- 主模型与备用模型
+- 数据集文件
+- 逐题实际答案、预期值、命中页面
+- 页面 any-hit/all-gold
+- 数值匹配、引用合法性、拒答与延迟
+
+## 已知边界
+
+- 指标题由同一套抽取规则生成，仍需要人工逐项核对年报。
+- 当前核心指标只有 6 类，分业务、分地区指标尚未纳入。
+- 通用文本问答只完成了单次真实模型烟雾测试，尚未形成冻结测试集。
+- 不能把当前种子集成绩写成完整 RAG 准确率。

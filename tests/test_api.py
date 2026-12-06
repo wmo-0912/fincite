@@ -1,7 +1,9 @@
 from dataclasses import replace
 from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from fincite.api.app import app
@@ -16,6 +18,8 @@ def test_health() -> None:
 
 
 def test_built_frontend_is_served() -> None:
+    if not (Path(__file__).resolve().parents[1] / "web" / "dist").is_dir():
+        pytest.skip("frontend production build is not present")
     response = client.get("/")
     assert response.status_code == 200
     assert "FinCite" in response.text

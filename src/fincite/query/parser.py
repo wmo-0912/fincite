@@ -6,8 +6,19 @@ import re
 from dataclasses import dataclass
 
 METRIC_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("operating_cash_flow", ("经营活动产生的现金流量净额", "经营现金流", "经营现金流量")),
-    ("net_profit_deducted", ("扣非净利润", "扣除非经常性损益")),
+    (
+        "operating_cash_flow",
+        (
+            "经营活动产生的现金流量净额",
+            "经营活动现金流量净额",
+            "经营现金流",
+            "经营现金流量",
+        ),
+    ),
+    (
+        "net_profit_deducted",
+        ("扣非归母净利润", "扣非净利润", "扣除非经常性损益"),
+    ),
     ("net_profit_parent", ("归母净利润", "归属于上市公司股东的净利润")),
     ("weighted_roe", ("加权平均净资产收益率", "净资产收益率", "ROE")),
     ("basic_eps", ("基本每股收益", "每股收益", "EPS")),

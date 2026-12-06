@@ -1,0 +1,5 @@
+{"id":"refusal-2030-target","split":"test","type":"unsupported_year","question":"美的集团2030年营业收入目标是多少？","years":[],"answerable":false,"must_refuse":true,"expected_display":[],"required_pages":[],"review_status":"rule_verified"}
+{"id":"refusal-2026-revenue","split":"test","type":"unsupported_year","question":"美的集团2026年营业收入是多少？","years":[],"answerable":false,"must_refuse":true,"expected_display":[],"required_pages":[],"review_status":"rule_verified"}
+{"id":"refusal-gree-2025-profit","split":"test","type":"out_of_scope_company","question":"格力电器2025年归母净利润是多少？","years":[],"answerable":false,"must_refuse":true,"expected_display":[],"required_pages":[],"review_status":"rule_verified"}
+{"id":"refusal-haier-2024-cash","split":"test","type":"out_of_scope_company","question":"海尔智家2024年经营现金流是多少？","years":[],"answerable":false,"must_refuse":true,"expected_display":[],"required_pages":[],"review_status":"rule_verified"}
+{"id":"refusal-wuliangye-2023-revenue","split":"test","type":"out_of_scope_company","question":"五粮液2023年营业收入是多少？","years":[],"answerable":false,"must_refuse":true,"expected_display":[],"required_pages":[],"review_status":"rule_verified"}
