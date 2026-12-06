@@ -1,0 +1,58 @@
+# Local development documentation
+/docs/
+/CONTRIBUTING.md
+/CHANGELOG.md
+/AGENTS.md
+/work/
+
+# Local and secret configuration
+/.env
+/.env.*
+!/.env.example
+/config/
+/config.*
+!/config.example.*
+*.local
+*.local.*
+*.secret
+*.key
+
+# Runtime data and generated indexes
+/data/
+/evals/results/
+/outputs/
+/artifacts/
+/cache/
+/tmp/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+
+# Node
+node_modules/
+web/dist/
+web/.vite/
+
+# IDE and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs and local databases
+*.log
+*.sqlite
+*.sqlite3
+*.db

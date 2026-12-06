@@ -1,0 +1,97 @@
+# FinCite
+
+## 美的集团年报可追溯问答与跨年指标分析系统
+
+FinCite 是一个面向个人投研学习、课程展示和软件工程实习作品集的财报 RAG 项目。系统收录美的集团（股票代码 `000333`）2022—2025 年四份年度报告，回答单年事实、表格指标、跨年趋势和经营解释类问题，并把每个事实结论绑定到可核验的年报页面与原文片段。
+
+项目的目标不是做一个“会聊天的 PDF”，而是建立一个证据优先的财报分析系统：
+
+- 回答中的事实必须引用本次实际检索到的证据。
+- 页码由程序根据证据渲染，不允许生成模型自由编写。
+- 计算类指标由确定性计算器完成，并同时引用操作数来源。
+- 当前语料无法支持结论时，明确拒答并说明检索范围。
+- 所有检索、引用和跨年分析能力都通过固定评测集复现。
+
+> 本项目只用于技术学习与研究辅助，不构成投资建议。年报解释以公司正式披露文件为准。
+
+## 项目基线
+
+本项目以 [TheSKY-3/maotai-annual-report-rag](https://github.com/TheSKY-3/maotai-annual-report-rag) 为工程参考，参考快照为 `6b90cb1c2ccba827ba4c83a2b9f96afc61d28087`。保留其“页内切块、混合检索、页级出处、拒答、评测、API 与 React 前端”的成熟思路，但重新定义美的集团的语料、指标、问题集、数据契约和验收标准。
+
+与原项目相比，本项目优先完成以下工程升级：
+
+1. 将公司和年份从硬编码逻辑中抽离为实体配置。
+2. 将文本问答与结构化指标查询分开。
+3. 使用证据 ID 和 claim 级校验闭环引用、数字和计算。
+4. 为年报入库建立可审计 manifest、校验和与幂等重建机制。
+5. 建立覆盖检索、答案、拒答和跨年指标的可重复评测。
+
+## 固定范围
+
+| 项目 | MVP 决策 |
+| --- | --- |
+| 公司 | 美的集团，`000333` |
+| 语料 | 2022、2023、2024、2025 年年度报告全文 |
+| 核心问题 | 单年事实、表格取数、跨年比较、原因解释、无答案问题 |
+| 用户入口 | React Web + FastAPI |
+| 引用粒度 | 页面 + 原文/表格区域 |
+| 计算方式 | Python `Decimal` 确定性计算 |
+| 检索 | BGE 向量 + BM25 混合检索 |
+| 存储 | 文件索引 + SQLite（会话、指标与评测元数据） |
+
+## 文档导航
+
+| 文档 | 内容 |
+| --- | --- |
+| [docs/README.md](docs/README.md) | 文档总索引、阅读顺序和文档状态 |
+| [docs/00-project-charter.md](docs/00-project-charter.md) | 项目使命、边界、角色和成功标准 |
+| [docs/01-product-requirements.md](docs/01-product-requirements.md) | 用户故事、功能需求和非功能需求 |
+| [docs/02-scope-and-acceptance.md](docs/02-scope-and-acceptance.md) | MVP 范围、验收标准和 Definition of Done |
+| [docs/03-system-architecture.md](docs/03-system-architecture.md) | 离线入库与在线问答架构 |
+| [docs/04-data-and-ingestion.md](docs/04-data-and-ingestion.md) | 年报获取、解析、切块和质量门禁 |
+| [docs/05-rag-and-answer-design.md](docs/05-rag-and-answer-design.md) | 检索、重排、结构化答案、引用、计算和拒答 |
+| [docs/06-api-contract.md](docs/06-api-contract.md) | REST、SSE、请求响应和错误码 |
+| [docs/07-data-model-and-schema.md](docs/07-data-model-and-schema.md) | 文档、页面、证据、指标、会话和评测数据模型 |
+| [docs/08-frontend-ux.md](docs/08-frontend-ux.md) | 页面结构、交互和状态设计 |
+| [docs/09-evaluation.md](docs/09-evaluation.md) | 黄金集、指标、实验与发布门槛 |
+| [docs/10-testing-and-quality.md](docs/10-testing-and-quality.md) | 测试分层、关键用例和 CI |
+| [docs/11-security-and-observability.md](docs/11-security-and-observability.md) | 安全、日志、指标和成本治理 |
+| [docs/12-deployment-and-operations.md](docs/12-deployment-and-operations.md) | 本地、演示和线上部署 |
+| [docs/13-delivery-plan.md](docs/13-delivery-plan.md) | 四周交付计划与里程碑 |
+| [docs/14-demo-and-interview.md](docs/14-demo-and-interview.md) | 演示脚本、面试讲法和简历表达 |
+| [docs/15-risk-register.md](docs/15-risk-register.md) | 风险登记、触发条件与缓解措施 |
+| [docs/16-repository-and-conventions.md](docs/16-repository-and-conventions.md) | 目录、分支、提交、评审和数据规范 |
+| [docs/17-backlog.md](docs/17-backlog.md) | P0/P1/P2 需求池和扩展方向 |
+| [docs/18-glossary-and-sources.md](docs/18-glossary-and-sources.md) | 财务与 RAG 术语、官方资料渠道 |
+| [docs/adr](docs/adr/README.md) | 关键架构决策记录 |
+| [docs/templates](docs/templates/README.md) | Manifest、评测题、实验、周报和发布模板 |
+
+## MVP 完成标准
+
+必须同时满足以下条件，才可以称为“MVP 已完成”：
+
+- 四份美的集团年报完成入库，文件和页面校验均通过。
+- 单年事实题能返回正确原文、年份和页码。
+- 跨年指标题能返回逐年值、来源页和确定性计算结果。
+- 所有 API 输出中的引用都可追溯到本次检索证据。
+- 无答案题和语料外公司问题能够正确拒答。
+- 黄金集评测脚本可重复执行，并生成带配置快照的结果文件。
+- 前端支持对话、证据卡、PDF 定位和高亮。
+- 全新环境可通过文档中的命令启动。
+- 核心不变量具备自动化测试，CI 不依赖付费模型即可运行。
+
+具体量化门槛见 [docs/02-scope-and-acceptance.md](docs/02-scope-and-acceptance.md) 和 [docs/09-evaluation.md](docs/09-evaluation.md)。
+
+## 当前状态
+
+| 阶段 | 状态 |
+| --- | --- |
+| 项目定位与文档 | 已完成 |
+| 年报 manifest | 待填写并核验官方来源 |
+| 数据管线 | 待开发 |
+| 检索与问答 | 待开发 |
+| 前端 | 待开发 |
+| 黄金集与评测 | 待构建 |
+| 部署与演示 | 待完成 |
+
+文档中的指标是工程目标，不代表系统已经取得该成绩。所有最终简历数字必须来自实际运行结果。
