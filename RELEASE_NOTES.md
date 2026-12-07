@@ -1,6 +1,6 @@
 # Release Notes
 
-## v1.2.1-rc
+## v1.2.2-rc
 
 ### Included
 
@@ -20,6 +20,8 @@
 - Deterministic next-year revenue forecasting with explicit forecast metadata
   and conservative/base/optimistic scenarios.
 - Natural-language forecast routing for phrases such as “帮我预测2026年的收入”.
+- More visible typewriter streaming at 3 characters per 40 ms, configurable via
+  `STREAM_CHUNK_CHARS` and `STREAM_DELAY_MS`.
 - Dockerfile and Docker Compose.
 - Automated metric, refusal and text evaluations.
 

@@ -1586,6 +1586,7 @@ def ask_stream(req: AskRequest, request: Request) -> StreamingResponse:
         return f"event: {name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
     def generate():
+        current_settings = getattr(request.app.state, "settings", settings)
         yield event("status", {"stage": "accepted", "label": "正在识别问题与资料范围"})
         try:
             with ThreadPoolExecutor(max_workers=1) as executor:
@@ -1603,9 +1604,12 @@ def ask_stream(req: AskRequest, request: Request) -> StreamingResponse:
                             },
                         )
             yield event("status", {"stage": "validated", "label": "证据与引用校验完成"})
-            for chunk in _text_chunks(result.answer):
+            for chunk in _text_chunks(
+                result.answer,
+                size=current_settings.stream_chunk_chars,
+            ):
                 yield event("delta", {"text": chunk})
-                time.sleep(0.012)
+                time.sleep(current_settings.stream_delay_ms / 1000)
             yield event("done", {"result": result.model_dump()})
         except HTTPException as exc:
             yield event(
@@ -1636,7 +1640,7 @@ def ask_stream(req: AskRequest, request: Request) -> StreamingResponse:
     )
 
 
-def _text_chunks(text: str, size: int = 18) -> list[str]:
+def _text_chunks(text: str, size: int = 3) -> list[str]:
     return [text[index : index + size] for index in range(0, len(text), size)]
 
 

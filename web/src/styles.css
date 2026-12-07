@@ -443,6 +443,18 @@ button {
   white-space: pre-wrap;
 }
 
+.stream-preview::after {
+  content: "▋";
+  display: inline-block;
+  margin-left: 2px;
+  color: #3c6950;
+  animation: stream-cursor 0.8s steps(1) infinite;
+}
+
+@keyframes stream-cursor {
+  50% { opacity: 0; }
+}
+
 .pulse {
   width: 10px;
   height: 10px;
