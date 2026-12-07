@@ -1,0 +1,42 @@
+# Release Notes
+
+## v1.0.0-rc
+
+### Included
+
+- Four Midea annual reports, 2022—2025.
+- 1,139 source pages and 3,186 page-bound chunks.
+- MySQL persistence for reports, pages, chunks, metrics and embeddings.
+- BM25 + BGE hybrid retrieval.
+- 46 structured metrics, including regions, product cohorts and dividends.
+- Share, contribution and multi-business decomposition calculations.
+- Qwen primary/fallback model gateway.
+- Structured claims, evidence validation and refusal.
+- React workspace, metric charts and PDF.js highlighting.
+- Dockerfile and Docker Compose.
+- Automated metric, refusal and text evaluations.
+
+### Validation
+
+- 61 automated tests.
+- Ruff and TypeScript/Vite builds pass.
+- Local API readiness is `ready`.
+
+### Known Limitations
+
+- Source PDFs currently come from a public announcement attachment mirror;
+  canonical CNINFO static links still need to be recorded.
+- Product cohorts changed between 2023 and 2024 and are intentionally separated.
+- The collection contains paraphrased regression questions; it is not yet a
+  fully independent 80-question human-authored gold set.
+- PDF highlighting is text-region based and may fall back to page-only citation.
+- Actual Docker image build and cloud deployment are not yet validated.
+- qwen3.8-max can be slow; production requires strict timeouts and budgets.
+
+### Before Public Release
+
+- Rotate any exposed API key.
+- Fill canonical source URLs and complete manual data review.
+- Run the full release checklist.
+- Record final model versions and evaluation snapshots.
+- Choose and add a license explicitly.

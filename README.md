@@ -66,6 +66,13 @@ FinCite 是一个面向个人投研学习、课程展示和软件工程实习作
 | [docs/adr](docs/adr/README.md) | 关键架构决策记录 |
 | [docs/templates](docs/templates/README.md) | Manifest、评测题、实验、周报和发布模板 |
 
+公开仓库中可直接阅读的文档：
+
+- [系统架构](ARCHITECTURE.md)
+- [评测汇总](EVALUATION.md)
+- [安全说明](SECURITY.md)
+- [发布说明](RELEASE_NOTES.md)
+
 ## MVP 完成标准
 
 必须同时满足以下条件，才可以称为“MVP 已完成”：
