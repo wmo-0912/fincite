@@ -120,7 +120,8 @@ export default function MetricChart({answer, onSelectSource}: Props) {
       <div className="metric-calculation-strip">
         {series.calculations.map((calculation, index) => (
           <span key={`${calculation.expression}-${index}`}>
-            同比 {calculation.display}
+            {calculation.name === "share" ? "占比" : "同比"}{" "}
+            {calculation.display}
           </span>
         ))}
       </div>
@@ -184,6 +185,10 @@ function formatAxis(value: number): string {
 }
 
 function metricLabel(metric: string): string {
+  if (metric.endsWith("_share_of_revenue")) {
+    const component = metric.replace(/_share_of_revenue$/, "");
+    return `${metricLabel(component)}占营业收入比例`;
+  }
   const labels: Record<string, string> = {
     revenue: "营业收入",
     net_profit_parent: "归母净利润",

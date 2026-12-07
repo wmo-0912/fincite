@@ -218,6 +218,54 @@ def test_ask_marks_missing_product_comparison_years_as_partial() -> None:
     assert "未找到[2022, 2023]年同口径数据" in data["answer"]
 
 
+def test_ask_computes_product_share_with_two_evidence_sources() -> None:
+    base = {
+        "unit": "CNY",
+        "document_id": "000333-2024-annual",
+        "pdf_page": 49,
+        "reported_page": "48",
+        "section": "管理层讨论与分析",
+        "bbox": [0, 0, 595, 842],
+        "raw_unit": "千元",
+        "column_label": "2024",
+        "report_year": 2024,
+    }
+    app.state.metric_rows = [
+        {
+            **base,
+            "metric_key": "smart_home_revenue",
+            "value_decimal": Decimal("269532353000"),
+            "display_value": "2695.32亿元",
+            "raw_value": "269,532,353",
+            "chunk_id": "smart-home-chunk",
+            "row_label": "智能家居业务收入",
+            "chunk_text": "智能家居业务 269,532,353 66.20%",
+        },
+        {
+            **base,
+            "metric_key": "revenue",
+            "pdf_page": 9,
+            "reported_page": "8",
+            "value_decimal": Decimal("407149600000"),
+            "display_value": "4071.50亿元",
+            "raw_value": "407,149,600",
+            "chunk_id": "revenue-chunk",
+            "row_label": "营业收入",
+            "chunk_text": "营业收入（千元） 407,149,600 9.44%",
+        },
+    ]
+    response = client.post(
+        "/api/v1/ask",
+        json={"question": "2024年智能家居业务收入占营业收入比例是多少"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["route"] == "metric_share"
+    assert data["metric_series"]["points"][0]["display"] == "66.20%"
+    assert len(data["sources"]) == 2
+    assert len(data["claims"][-1]["evidence_ids"]) == 2
+
+
 def test_ask_validates_general_claims_against_evidence() -> None:
     from fincite.api import app as app_module
 

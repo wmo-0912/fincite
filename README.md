@@ -171,6 +171,9 @@ Viewer 与 Worker。若文本层无法精确匹配，仍会展示正确页码、
 新旧产品口径分别建模并通过 15/15 评测，详见
 [产品指标结果](D:\project\fincite\evals\PRODUCT_RESULT.md)。
 
+分项收入占营业收入比例支持分子、分母双证据计算，6/6 评测通过，详见
+[占比计算结果](D:\project\fincite\evals\SHARE_RESULT.md)。
+
 每轮开发结束可运行：
 
 ```powershell

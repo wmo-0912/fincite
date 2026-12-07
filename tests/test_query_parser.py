@@ -45,3 +45,13 @@ def test_year_range_expands_to_all_intermediate_years() -> None:
         allowed_years=(2022, 2023, 2024, 2025),
     )
     assert plan.years == (2022, 2023, 2024, 2025)
+
+
+def test_revenue_component_share_intent_is_detected() -> None:
+    plan = parse_query(
+        "2024年智能家居业务收入占营业收入的比例是多少",
+        explicit_years=None,
+        allowed_years=(2022, 2023, 2024, 2025),
+    )
+    assert plan.metric_key == "smart_home_revenue"
+    assert plan.calculation == "share"

@@ -276,7 +276,7 @@ function AnswerCard({
   return (
     <article className={`answer-card ${answer.status}`}>
       <div className="answer-meta">
-        <span>{answer.route === "metric" ? "确定性指标" : answer.route === "general" ? "证据问答" : "拒答"}</span>
+        <span>{routeLabel(answer)}</span>
         {answer.status === "partial" ? <span>部分回答</span> : null}
         <span>{answer.retrieval_mode}</span>
         <span>{answer.model}</span>
@@ -329,6 +329,14 @@ function WelcomeState() {
       </div>
     </div>
   );
+}
+
+function routeLabel(answer: AskResponse): string {
+  if (answer.route === "metric_share") return "占比计算";
+  if (answer.route.startsWith("metric")) return "确定性指标";
+  if (answer.route === "general") return "证据问答";
+  if (answer.refused) return "拒答";
+  return answer.route;
 }
 
 function LoadingState({status}: {status: string}) {

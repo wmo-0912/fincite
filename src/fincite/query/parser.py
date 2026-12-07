@@ -86,6 +86,7 @@ class QueryPlan:
     years: tuple[int, ...]
     requested_years: tuple[int, ...]
     unsupported_years: tuple[int, ...]
+    calculation: str | None
     out_of_scope_company: str | None
 
 
@@ -111,6 +112,11 @@ def parse_query(
             break
     if any(term in question for term in EXPLANATION_TERMS):
         metric_key = None
+    calculation = (
+        "share"
+        if any(term in question for term in ("占比", "比例", "占营业收入"))
+        else None
+    )
     company = next(
         (name for name in OUT_OF_SCOPE_COMPANIES if name in question),
         None,
@@ -123,6 +129,7 @@ def parse_query(
         unsupported_years=tuple(
             year for year in mentioned_years if year not in allowed_years
         ),
+        calculation=calculation,
         out_of_scope_company=company,
     )
 

@@ -345,6 +345,31 @@ def _get_model_gateway(request: Request) -> QwenGateway:
     return gateway
 
 
+def _load_metric_rows(
+    request: Request,
+    *,
+    metric_key: str,
+    years: set[int],
+) -> list[dict]:
+    injected = getattr(request.app.state, "metric_rows", None)
+    try:
+        return (
+            [
+                row
+                for row in injected
+                if row["metric_key"] == metric_key
+                and int(row["report_year"]) in years
+            ]
+            if injected is not None
+            else _get_repository(request).load_metrics(
+                metric_key=metric_key,
+                years=years,
+            )
+        )
+    except DatabaseError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 @app.post("/api/v1/search", response_model=SearchResponse)
 def search(req: SearchRequest, request: Request) -> SearchResponse:
     current = getattr(request.app.state, "settings", settings)
@@ -454,23 +479,11 @@ def query_metrics(req: MetricQueryRequest, request: Request) -> MetricQueryRespo
             status_code=422,
             detail=f"years must be within {sorted(allowed_years)}",
         )
-    injected = getattr(request.app.state, "metric_rows", None)
-    try:
-        rows = (
-            [
-                row
-                for row in injected
-                if row["metric_key"] == req.metric
-                and int(row["report_year"]) in selected_years
-            ]
-            if injected is not None
-            else _get_repository(request).load_metrics(
-                metric_key=req.metric,
-                years=selected_years,
-            )
-        )
-    except DatabaseError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    rows = _load_metric_rows(
+        request,
+        metric_key=req.metric,
+        years=selected_years,
+    )
     if not rows:
         raise HTTPException(status_code=404, detail="metric series not found")
 
@@ -584,6 +597,14 @@ def ask(req: AskRequest, request: Request) -> AskResponse:
         )
 
     if plan.metric_key:
+        if plan.calculation == "share":
+            return _share_ask_response(
+                request_id=request_id,
+                started=started,
+                component_metric=plan.metric_key,
+                years=plan.years,
+                request=request,
+            )
         metric_response = query_metrics(
             MetricQueryRequest(metric=plan.metric_key, years=list(plan.years)),
             request,
@@ -601,6 +622,183 @@ def ask(req: AskRequest, request: Request) -> AskResponse:
         request_id=request_id,
         started=started,
         years=plan.years,
+    )
+
+
+def _share_ask_response(
+    *,
+    request_id: str,
+    started: float,
+    component_metric: str,
+    years: tuple[int, ...],
+    request: Request,
+) -> AskResponse:
+    current = getattr(request.app.state, "settings", settings)
+    selected = set(years)
+    component_rows = _load_metric_rows(
+        request,
+        metric_key=component_metric,
+        years=selected,
+    )
+    revenue_rows = _load_metric_rows(
+        request,
+        metric_key="revenue",
+        years=selected,
+    )
+    if not component_rows:
+        raise HTTPException(status_code=404, detail="component metric not found")
+    component_by_year = {
+        int(row["report_year"]): row for row in component_rows
+    }
+    revenue_by_year = {int(row["report_year"]): row for row in revenue_rows}
+    available_years = sorted(set(component_by_year) & set(revenue_by_year))
+    if not available_years:
+        raise HTTPException(status_code=404, detail="share inputs not found")
+
+    registry = EvidenceRegistry()
+    points: list[MetricPoint] = []
+    calculations: list[MetricCalculation] = []
+    claims: list[AskClaim] = []
+    sources_by_id: dict[str, AskSource] = {}
+    statements: list[str] = []
+    component_label = METRIC_LABELS.get(component_metric, component_metric)
+
+    for year in available_years:
+        component = component_by_year[year]
+        revenue = revenue_by_year[year]
+        component_evidence = _metric_evidence(current, component)
+        revenue_evidence = _metric_evidence(current, revenue)
+        component_registered = registry.register(component_evidence)
+        revenue_registered = registry.register(revenue_evidence)
+        try:
+            result = share(
+                Decimal(str(component["value_decimal"])),
+                Decimal(str(revenue["value_decimal"])),
+            )
+        except CalculationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        snippet = _metric_snippet(
+            component_evidence.text,
+            raw_value=str(component.get("raw_value") or ""),
+            row_label=str(component.get("row_label") or ""),
+        )
+        point = MetricPoint(
+            year=year,
+            value=str(result.result),
+            unit="RATIO",
+            display=result.display,
+            evidence_id=component_registered.evidence_id,
+            document_id=component_evidence.document_id,
+            chunk_id=component_evidence.chunk_id,
+            pdf_page=component_evidence.pdf_page,
+            reported_page=component_evidence.reported_page,
+            section=component_evidence.section,
+            source_label=component_evidence.source_label,
+            snippet=snippet,
+        )
+        points.append(point)
+        calculations.append(
+            MetricCalculation(
+                name="share",
+                expression=result.expression,
+                result=str(result.result),
+                display=result.display,
+                evidence_ids=[
+                    component_registered.evidence_id,
+                    revenue_registered.evidence_id,
+                ],
+            )
+        )
+        statements.append(f"{year}年{component_label}占比为{result.display}")
+        claims.extend(
+            [
+                AskClaim(
+                    claim_id=f"C{len(claims) + 1}",
+                    text=(
+                        f"{year}年{component_label}为"
+                        f"{component['display_value']}"
+                    ),
+                    claim_type="extract",
+                    evidence_ids=[component_registered.evidence_id],
+                    verified=True,
+                ),
+                AskClaim(
+                    claim_id=f"C{len(claims) + 2}",
+                    text=(
+                        f"{year}年营业收入为{revenue['display_value']}"
+                    ),
+                    claim_type="extract",
+                    evidence_ids=[revenue_registered.evidence_id],
+                    verified=True,
+                ),
+                AskClaim(
+                    claim_id=f"C{len(claims) + 3}",
+                    text=f"{year}年{component_label}占营业收入比例为{result.display}",
+                    claim_type="calculation",
+                    evidence_ids=[
+                        component_registered.evidence_id,
+                        revenue_registered.evidence_id,
+                    ],
+                    verified=True,
+                ),
+            ]
+        )
+        for registered in (component_registered, revenue_registered):
+            evidence = registered.evidence
+            sources_by_id[registered.evidence_id] = AskSource(
+                evidence_id=registered.evidence_id,
+                document_id=evidence.document_id,
+                chunk_id=evidence.chunk_id,
+                year=evidence.year,
+                pdf_page=evidence.pdf_page,
+                reported_page=evidence.reported_page,
+                section=evidence.section,
+                source_label=evidence.source_label,
+                snippet=evidence.text,
+                pdf_url=(
+                    f"/api/v1/documents/{evidence.document_id}/pdf"
+                    f"#page={evidence.pdf_page}"
+                ),
+            )
+
+    missing = sorted(selected - set(available_years))
+    answer = "；".join(statements) + "。"
+    if missing:
+        answer += f" 当前年报中未找到{sorted(missing)}年完整同口径分子和分母。"
+    series = MetricQueryResponse(
+        metric=f"{component_metric}_share_of_revenue",
+        requested_years=sorted(selected),
+        missing_years=missing,
+        points=points,
+        calculations=calculations,
+    )
+    return AskResponse(
+        request_id=request_id,
+        status="partial" if missing else "answered",
+        answer=answer,
+        refused=False,
+        route="metric_share",
+        retrieval_mode="mysql",
+        model="deterministic",
+        claims=claims,
+        sources=list(sources_by_id.values()),
+        metric_series=series,
+        latency_ms=int((time.perf_counter() - started) * 1000),
+    )
+
+
+def _metric_evidence(current, row: dict) -> Evidence:
+    return Evidence(
+        chunk_id=str(row["chunk_id"]),
+        document_id=str(row["document_id"]),
+        company_code=current.company_code,
+        year=int(row["report_year"]),
+        pdf_page=int(row["pdf_page"]),
+        reported_page=row.get("reported_page"),
+        section=row.get("section"),
+        text=str(row["chunk_text"]),
+        bbox=BoundingBox(*row["bbox"]) if row.get("bbox") else None,
     )
 
 
