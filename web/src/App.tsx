@@ -277,6 +277,7 @@ function AnswerCard({
     <article className={`answer-card ${answer.status}`}>
       <div className="answer-meta">
         <span>{answer.route === "metric" ? "确定性指标" : answer.route === "general" ? "证据问答" : "拒答"}</span>
+        {answer.status === "partial" ? <span>部分回答</span> : null}
         <span>{answer.retrieval_mode}</span>
         <span>{answer.model}</span>
         <span>{answer.latency_ms} ms</span>

@@ -28,6 +28,17 @@ METRIC_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ("海外收入", "国外收入", "境外收入", "海外业务收入"),
     ),
     (
+        "smart_home_revenue",
+        ("智能家居业务收入", "智能家居收入"),
+    ),
+    (
+        "commercial_industrial_revenue",
+        ("商业及工业解决方案收入", "商业及工业收入"),
+    ),
+    ("hvac_revenue", ("暖通空调收入", "暖通空调业务收入")),
+    ("consumer_appliance_revenue", ("消费电器收入", "消费电器业务收入")),
+    ("legacy_robotics_revenue", ("机器人及自动化系统收入",)),
+    (
         "net_profit_deducted",
         ("扣非归母净利润", "扣非净利润", "扣除非经常性损益"),
     ),
@@ -49,6 +60,11 @@ METRIC_LABELS = {
     "dividend_per_10_shares": "每10股派息",
     "domestic_revenue": "国内收入",
     "overseas_revenue": "海外收入",
+    "smart_home_revenue": "智能家居业务收入",
+    "commercial_industrial_revenue": "商业及工业解决方案收入",
+    "hvac_revenue": "暖通空调收入",
+    "consumer_appliance_revenue": "消费电器收入",
+    "legacy_robotics_revenue": "机器人及自动化系统收入",
 }
 
 OUT_OF_SCOPE_COMPANIES = (

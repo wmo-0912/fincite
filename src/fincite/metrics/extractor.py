@@ -283,6 +283,77 @@ def extract_region_metrics(
     return metrics
 
 
+def extract_product_metrics(
+    *,
+    document_id: str,
+    report_year: int,
+    pdf_page: int,
+    page_text: str,
+    page_chunks: list[dict[str, Any]],
+) -> list[ExtractedMetric]:
+    compact = re.sub(r"\s+", "", page_text)
+    if "营业收入构成" not in compact or "分产品" not in compact:
+        raise MetricExtractionError("not a product revenue composition page")
+    product_text = re.sub(r"\s+", " ", page_text)
+    if report_year <= 2023:
+        definitions = (
+            ("hvac_revenue", "暖通空调收入", "暖通空调", r"暖通空调\s+([\d,]+)\s+"),
+            (
+                "consumer_appliance_revenue",
+                "消费电器收入",
+                "消费电器",
+                r"消费电器\s+([\d,]+)\s+",
+            ),
+            (
+                "legacy_robotics_revenue",
+                "机器人及自动化系统收入",
+                "机器人",
+                r"机器人(?:及自动化|、自动化)系\s*统"
+                r"(?:及其他制造业)?\s+([\d,]+)\s+",
+            ),
+        )
+    else:
+        definitions = (
+            (
+                "smart_home_revenue",
+                "智能家居业务收入",
+                "智能家居",
+                r"智能家居业务\s+([\d,]+)\s+",
+            ),
+            (
+                "commercial_industrial_revenue",
+                "商业及工业解决方案收入",
+                "商业及工业",
+                r"商业及工业解决方案\s+([\d,]+)\s+",
+            ),
+        )
+
+    metrics = []
+    for key, label, chunk_needle, pattern in definitions:
+        match = re.search(pattern, product_text)
+        if not match:
+            raise MetricExtractionError(f"missing product metric {key}")
+        raw = match.group(1)
+        value = _decimal(raw) * Decimal(1000)
+        chunk = _source_chunk_with_value(page_chunks, chunk_needle, raw)
+        metrics.append(
+            ExtractedMetric(
+                metric_key=key,
+                report_year=report_year,
+                value=value,
+                unit="CNY",
+                display_value=_display_cny(value),
+                raw_value=raw,
+                raw_unit="千元",
+                document_id=document_id,
+                pdf_page=pdf_page,
+                chunk_id=chunk["chunk_id"],
+                row_label=label,
+            )
+        )
+    return metrics
+
+
 def _source_chunk(chunks: list[dict[str, Any]], needle: str) -> dict[str, Any]:
     for chunk in chunks:
         if needle in re.sub(r"\s+", "", str(chunk["text"])):

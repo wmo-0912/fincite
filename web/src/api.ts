@@ -35,6 +35,8 @@ export type AskResponse = {
 
 export type MetricSeries = {
   metric: string;
+  requested_years: number[];
+  missing_years: number[];
   points: Array<{
     year: number;
     value: string;

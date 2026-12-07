@@ -154,6 +154,8 @@ def test_metric_query_returns_year_series_and_yoy_evidence() -> None:
     )
     assert response.status_code == 200
     data = response.json()
+    assert data["requested_years"] == [2024, 2025]
+    assert data["missing_years"] == []
     assert [point["year"] for point in data["points"]] == [2024, 2025]
     assert data["calculations"][0]["display"] == "12.11%"
     assert set(data["calculations"][0]["evidence_ids"]) == {"E1", "E2"}
@@ -171,6 +173,49 @@ def test_ask_uses_deterministic_metric_route() -> None:
     assert "4564.52亿元" in data["answer"]
     assert data["metric_series"]["points"][0]["year"] == 2025
     assert data["metric_series"]["points"][0]["unit"] == "CNY"
+
+
+def test_ask_marks_missing_product_comparison_years_as_partial() -> None:
+    base = {
+        "metric_key": "smart_home_revenue",
+        "unit": "CNY",
+        "document_id": "000333-2024-annual",
+        "chunk_id": "p49-product",
+        "pdf_page": 49,
+        "row_label": "智能家居业务收入",
+        "column_label": "2024",
+        "chunk_text": "智能家居业务 269,532,353",
+        "reported_page": "48",
+        "section": "管理层讨论与分析",
+        "bbox": [0, 0, 595, 842],
+        "raw_value": "269,532,353",
+        "raw_unit": "千元",
+    }
+    app.state.metric_rows = [
+        {
+            **base,
+            "report_year": 2024,
+            "value_decimal": Decimal("269532353000"),
+            "display_value": "2695.32亿元",
+        },
+        {
+            **base,
+            "report_year": 2025,
+            "document_id": "000333-2025-annual",
+            "chunk_id": "p49-product-2025",
+            "value_decimal": Decimal("299927239000"),
+            "display_value": "2999.27亿元",
+        },
+    ]
+    response = client.post(
+        "/api/v1/ask",
+        json={"question": "比较2022—2025年智能家居业务收入"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "partial"
+    assert data["metric_series"]["missing_years"] == [2022, 2023]
+    assert "未找到[2022, 2023]年同口径数据" in data["answer"]
 
 
 def test_ask_validates_general_claims_against_evidence() -> None:
@@ -236,6 +281,26 @@ def test_ask_refuses_out_of_scope_company() -> None:
 
 
 def test_ask_stream_emits_done_event_for_metric_route() -> None:
+    app.state.metric_rows = [
+        {
+            "metric_key": "revenue",
+            "report_year": 2025,
+            "value_decimal": Decimal("456451731000"),
+            "unit": "CNY",
+            "display_value": "4564.52亿元",
+            "raw_value": "456,451,731",
+            "raw_unit": "千元",
+            "document_id": "000333-2025-annual",
+            "pdf_page": 9,
+            "chunk_id": "000333-2025-p009-c002",
+            "row_label": "营业收入",
+            "column_label": "2025",
+            "chunk_text": "营业收入（千元） 456,451,731",
+            "reported_page": "8",
+            "section": "主要会计数据和财务指标",
+            "bbox": [0, 0, 595, 842],
+        }
+    ]
     with client.stream(
         "POST",
         "/api/v1/ask/stream",

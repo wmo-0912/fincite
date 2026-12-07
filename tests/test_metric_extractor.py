@@ -3,6 +3,7 @@ from decimal import Decimal
 from fincite.metrics.extractor import (
     extract_dividend_metric,
     extract_primary_metrics,
+    extract_product_metrics,
     extract_region_metrics,
     extract_roe_metric,
 )
@@ -82,3 +83,24 @@ def test_extracts_domestic_and_overseas_revenue() -> None:
     assert by_key["domestic_revenue"].value == Decimal("238115217000")
     assert by_key["overseas_revenue"].display_value == "1690.34亿元"
     assert by_key["overseas_revenue"].chunk_id == "p49c2"
+
+
+def test_extracts_new_product_revenue_categories() -> None:
+    text = """
+    营业收入构成
+    分产品
+    智能家居业务 269,532,353 66.20%
+    商业及工业解决方案 104,496,253 25.67%
+    """
+    metrics = extract_product_metrics(
+        document_id="000333-2024-annual",
+        report_year=2024,
+        pdf_page=49,
+        page_text=text,
+        page_chunks=[{"chunk_id": "p49c3", "text": text}],
+    )
+    by_key = {metric.metric_key: metric for metric in metrics}
+    assert by_key["smart_home_revenue"].display_value == "2695.32亿元"
+    assert by_key["commercial_industrial_revenue"].value == Decimal(
+        "104496253000"
+    )

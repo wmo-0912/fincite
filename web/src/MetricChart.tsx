@@ -124,6 +124,11 @@ export default function MetricChart({answer, onSelectSource}: Props) {
           </span>
         ))}
       </div>
+      {series.missing_years.length ? (
+        <p className="metric-gap-note">
+          未收录 {series.missing_years.join("、")} 年同口径数据，不跨缺失年份计算同比。
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -189,6 +194,11 @@ function metricLabel(metric: string): string {
     dividend_per_10_shares: "每 10 股派息",
     domestic_revenue: "国内收入",
     overseas_revenue: "海外收入",
+    smart_home_revenue: "智能家居业务收入",
+    commercial_industrial_revenue: "商业及工业解决方案收入",
+    hvac_revenue: "暖通空调收入",
+    consumer_appliance_revenue: "消费电器收入",
+    legacy_robotics_revenue: "机器人及自动化系统收入",
   };
   return labels[metric] ?? metric;
 }

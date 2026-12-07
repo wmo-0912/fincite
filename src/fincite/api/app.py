@@ -158,6 +158,8 @@ class MetricCalculation(BaseModel):
 
 class MetricQueryResponse(BaseModel):
     metric: str
+    requested_years: list[int]
+    missing_years: list[int]
     points: list[MetricPoint]
     calculations: list[MetricCalculation]
 
@@ -531,6 +533,10 @@ def query_metrics(req: MetricQueryRequest, request: Request) -> MetricQueryRespo
         )
     return MetricQueryResponse(
         metric=req.metric,
+        requested_years=sorted(selected_years),
+        missing_years=sorted(
+            selected_years - {int(point.year) for point in points}
+        ),
         points=points,
         calculations=calculations,
     )
@@ -691,10 +697,17 @@ def _metric_ask_response(
                 verified=True,
             )
         )
+    missing = result.missing_years
+    answer = "；".join(statements) + "。"
+    if missing:
+        answer += (
+            f" 当前收录年报中未找到{sorted(missing)}年同口径数据，"
+            "因此未计算跨过缺失年份的同比。"
+        )
     return AskResponse(
         request_id=request_id,
-        status="answered",
-        answer="；".join(statements) + "。",
+        status="partial" if missing else "answered",
+        answer=answer,
         refused=False,
         route="metric",
         retrieval_mode="mysql",

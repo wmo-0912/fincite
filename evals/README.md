@@ -10,6 +10,7 @@
 | `gold/refusal-v1.jsonl` | 5 | 语料外公司和未收录年份的确定性规则题 |
 | `gold/text-v1.jsonl` | 4 | 研发、现金流原因、分产品收入和分红，已从 PDF 抽查 |
 | `gold/regional-v1.jsonl` | 10 | 国内外收入四个年度及两条跨年比较 |
+| `gold/product-v1.jsonl` | 15 | 新旧产品口径单年问题和各自时间范围内的跨年比较 |
 | `gold/mixed-v1.jsonl` | 80 | 由上述题集和同义改写组成的回归矩阵 |
 
 这些题用于验证路由、MySQL 指标、页码出处和拒答，不覆盖复杂跨页解释、
@@ -45,4 +46,5 @@
 - `mixed-v1` 的 80 条不是 80 个独立事实，详见 `MIXED_SET.md`。
 - 最新 80 条 `deepseek-v4.1-flash` 回归结果见 `MIXED_RESULT.md`。
 - 国内外收入 10 题评测结果见 `REGIONAL_RESULT.md`。
+- 新旧产品口径 15 题评测结果见 `PRODUCT_RESULT.md`。
 - 不能把当前种子集成绩写成完整 RAG 准确率。

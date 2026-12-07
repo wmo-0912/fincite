@@ -9,6 +9,7 @@ from fincite.metrics.extractor import (
     MetricExtractionError,
     extract_dividend_metric,
     extract_primary_metrics,
+    extract_product_metrics,
     extract_region_metrics,
     extract_roe_metric,
 )
@@ -72,6 +73,35 @@ def main() -> int:
         for page in (item for item in pages if int(item["report_year"]) == year):
             try:
                 extracted = extract_region_metrics(
+                    document_id=page["document_id"],
+                    report_year=year,
+                    pdf_page=int(page["pdf_page"]),
+                    page_text=page["text"],
+                    page_chunks=by_page.get(
+                        (page["document_id"], int(page["pdf_page"])), []
+                    ),
+                )
+            except MetricExtractionError:
+                continue
+            metrics.extend(metric.as_row() for metric in extracted)
+            break
+
+    for year in settings.report_years:
+        product_keys = (
+            {"hvac_revenue", "consumer_appliance_revenue", "legacy_robotics_revenue"}
+            if year <= 2023
+            else {"smart_home_revenue", "commercial_industrial_revenue"}
+        )
+        present = {
+            row["metric_key"]
+            for row in metrics
+            if row["report_year"] == year
+        }
+        if product_keys.issubset(present):
+            continue
+        for page in (item for item in pages if int(item["report_year"]) == year):
+            try:
+                extracted = extract_product_metrics(
                     document_id=page["document_id"],
                     report_year=year,
                     pdf_page=int(page["pdf_page"]),
