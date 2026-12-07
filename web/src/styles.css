@@ -30,7 +30,9 @@ button {
 }
 
 .app-shell {
+  height: 100vh;
   min-height: 100vh;
+  overflow: hidden;
   background:
     radial-gradient(circle at 82% 8%, rgba(180, 212, 180, 0.3), transparent 28rem),
     #edf1eb;
@@ -114,13 +116,15 @@ button {
 .workspace {
   display: grid;
   grid-template-columns: 225px minmax(460px, 1fr) minmax(310px, 390px);
-  min-height: calc(100vh - 76px);
+  height: calc(100vh - 76px);
+  min-height: 0;
 }
 
 .library-panel,
 .evidence-panel {
   padding: 22px 18px;
   background: rgba(246, 249, 244, 0.72);
+  overflow-y: auto;
 }
 
 .library-panel {
@@ -288,7 +292,10 @@ button {
   display: flex;
   flex-direction: column;
   padding: 28px clamp(20px, 4vw, 52px) 22px;
-  min-height: calc(100vh - 76px);
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
 }
 
 .conversation-heading {
@@ -326,13 +333,19 @@ button {
 
 .answer-area {
   flex: 1;
-  min-height: 300px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 8px;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 .conversation-round {
   margin-bottom: 18px;
   padding-left: 12px;
   border-left: 2px solid transparent;
+  content-visibility: auto;
+  contain-intrinsic-size: 380px;
 }
 
 .conversation-round.active {
@@ -628,12 +641,27 @@ button {
 }
 
 .composer {
+  flex: none;
   margin-top: 18px;
   border: 1px solid #aebdb0;
   background: #fcfdfb;
   border-radius: 12px;
   overflow: hidden;
   box-shadow: 0 8px 30px rgba(37, 62, 43, 0.06);
+}
+
+.jump-to-latest {
+  position: absolute;
+  right: 28px;
+  bottom: 175px;
+  z-index: 4;
+  border: 1px solid #9eb3a3;
+  border-radius: 999px;
+  background: #fbfdfb;
+  color: #31513d;
+  padding: 7px 12px;
+  font-size: 10px;
+  box-shadow: 0 5px 16px rgba(38, 66, 45, 0.12);
 }
 
 .composer textarea {
@@ -877,6 +905,11 @@ button {
 }
 
 @media (max-width: 900px) {
+  .app-shell {
+    height: auto;
+    overflow: auto;
+  }
+
   .topbar {
     padding: 0 16px;
   }
@@ -887,6 +920,7 @@ button {
 
   .workspace {
     display: block;
+    height: auto;
   }
 
   .library-panel,
@@ -902,6 +936,23 @@ button {
   .conversation-panel {
     min-height: auto;
     padding: 22px 16px;
+    height: auto;
+    overflow: visible;
+  }
+
+  .answer-area {
+    max-height: 65vh;
+    min-height: 320px;
+    overflow-y: auto;
+  }
+
+  .jump-to-latest {
+    position: sticky;
+    margin-left: auto;
+    margin-top: -42px;
+    margin-bottom: 10px;
+    bottom: auto;
+    right: auto;
   }
 
   .pdf-canvas-wrap {

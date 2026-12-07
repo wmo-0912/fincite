@@ -1,6 +1,6 @@
 # Release Notes
 
-## v1.1.1-rc
+## v1.1.2-rc
 
 ### Included
 
@@ -16,6 +16,7 @@
 - MySQL-backed conversation memory and history sidebar.
 - Full multi-round transcript restoration for saved conversations.
 - SSE heartbeat and incremental answer output.
+- Fixed-height chat transcript with independent scrolling and jump-to-latest.
 - Dockerfile and Docker Compose.
 - Automated metric, refusal and text evaluations.
 

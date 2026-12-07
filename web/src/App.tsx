@@ -56,6 +56,9 @@ export default function App() {
   const [activeRoundId, setActiveRoundId] = useState<string | null>(null);
   const [streamedText, setStreamedText] = useState("");
   const autoAsked = useRef(false);
+  const answerAreaRef = useRef<HTMLDivElement | null>(null);
+  const stickToBottom = useRef(true);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
 
   useEffect(() => {
     Promise.all([getReady(), getDocuments(), getConversations()])
@@ -66,6 +69,12 @@ export default function App() {
       })
       .catch((reason: Error) => setError(reason.message));
   }, []);
+
+  useEffect(() => {
+    if (stickToBottom.current) {
+      requestAnimationFrame(() => scrollToLatest("auto"));
+    }
+  }, [rounds, loading, streamedText]);
 
   useEffect(() => {
     const linkedQuestion = new URLSearchParams(window.location.search).get("q");
@@ -88,6 +97,8 @@ export default function App() {
     setError(null);
     setStreamedText("");
     setStatus("正在提交问题");
+    stickToBottom.current = true;
+    setShowJumpToLatest(false);
     try {
       let activeConversationId = conversationId;
       if (!activeConversationId) {
@@ -128,6 +139,8 @@ export default function App() {
     setStreamedText("");
     setError(null);
     setStatus("准备新对话");
+    stickToBottom.current = true;
+    setShowJumpToLatest(false);
   }
 
   async function openConversation(id: string) {
@@ -135,6 +148,8 @@ export default function App() {
       const detail = await getConversation(id);
       const restoredRounds = buildRounds(detail.messages);
       setConversationId(id);
+      stickToBottom.current = true;
+      setShowJumpToLatest(false);
       setRounds(restoredRounds);
       setQuestion("");
       const latestRound = restoredRounds.at(-1);
@@ -156,6 +171,23 @@ export default function App() {
   function selectRoundSource(roundId: string, source: AskSource) {
     setActiveRoundId(roundId);
     setSelectedSource(source);
+  }
+
+  function scrollToLatest(behavior: ScrollBehavior = "smooth") {
+    const container = answerAreaRef.current;
+    if (!container) return;
+    container.scrollTo({top: container.scrollHeight, behavior});
+    stickToBottom.current = true;
+    setShowJumpToLatest(false);
+  }
+
+  function handleAnswerScroll() {
+    const container = answerAreaRef.current;
+    if (!container) return;
+    const distance = container.scrollHeight - container.scrollTop - container.clientHeight;
+    const atBottom = distance < 100;
+    stickToBottom.current = atBottom;
+    setShowJumpToLatest(!atBottom);
   }
 
   return (
@@ -265,7 +297,11 @@ export default function App() {
             ))}
           </div>
 
-          <div className="answer-area">
+          <div
+            className="answer-area"
+            ref={answerAreaRef}
+            onScroll={handleAnswerScroll}
+          >
             {error ? <div className="error-card">{error}</div> : null}
             {rounds.map((round, index) => (
               <section
@@ -311,6 +347,15 @@ export default function App() {
               <WelcomeState />
             ) : null}
           </div>
+
+          {showJumpToLatest ? (
+            <button
+              className="jump-to-latest"
+              onClick={() => scrollToLatest("smooth")}
+            >
+              回到最新
+            </button>
+          ) : null}
 
           <form
             className="composer"
