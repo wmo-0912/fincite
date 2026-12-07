@@ -151,6 +151,15 @@ type StreamEvent = {
   data: unknown;
 };
 
+export class ModelSettingsRequiredError extends Error {
+  readonly code = "MODEL_NOT_CONFIGURED";
+
+  constructor(message: string) {
+    super(message);
+    this.name = "ModelSettingsRequiredError";
+  }
+}
+
 export async function getReady(): Promise<ReadyResponse> {
   const response = await fetch("/api/v1/ready");
   if (!response.ok) {
@@ -249,7 +258,12 @@ export async function askStream(
         const data = parsed.data as {result: AskResponse};
         result = data.result;
       } else if (parsed.event === "error") {
-        const data = parsed.data as {message?: string};
+        const data = parsed.data as {message?: string; code?: string};
+        if (data.code === "MODEL_NOT_CONFIGURED") {
+          throw new ModelSettingsRequiredError(
+            data.message ?? "请先配置模型 API Key",
+          );
+        }
         throw new Error(data.message ?? "问答失败");
       }
     }

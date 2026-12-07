@@ -1797,11 +1797,18 @@ def ask_stream(req: AskRequest, request: Request) -> StreamingResponse:
                 time.sleep(current_settings.stream_delay_ms / 1000)
             yield event("done", {"result": result.model_dump()})
         except HTTPException as exc:
+            message = str(exc.detail)
+            code = (
+                "MODEL_NOT_CONFIGURED"
+                if "API Key" in message
+                else "REQUEST_FAILED"
+            )
             yield event(
                 "error",
                 {
                     "status": exc.status_code,
-                    "message": str(exc.detail),
+                    "code": code,
+                    "message": message,
                     "retryable": exc.status_code >= 500,
                 },
             )

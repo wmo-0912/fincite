@@ -129,6 +129,12 @@ button {
   background: #eef8f1;
 }
 
+.settings-trigger:not(.configured) {
+  border-color: #deb18b;
+  color: #8b4e17;
+  background: #fff7eb;
+}
+
 .workspace {
   display: grid;
   grid-template-columns: 225px minmax(460px, 1fr) minmax(310px, 390px);

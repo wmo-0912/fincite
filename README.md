@@ -171,6 +171,9 @@ QWEN_FALLBACK_MODEL=deepseek-v4.1-flash
 AES-GCM 加密保存到 MySQL，只按当前 HttpOnly 会话读取；浏览器和 API 不会收到
 已保存的明文 Key。环境变量配置仅作为可选的服务端默认值。
 
+未配置 Key 时提交开放式问题，系统会发送 `MODEL_NOT_CONFIGURED`，网页自动弹出
+“模型设置”对话框。指标、预测、占比和贡献分析等确定性功能不依赖 Key。
+
 PDF 证据查看器使用 PDF.js 按需加载：首屏不加载 PDF 引擎，只有打开引用时才加载
 Viewer 与 Worker。若文本层无法精确匹配，仍会展示正确页码、证据摘要和新窗口入口。
 

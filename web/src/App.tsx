@@ -7,6 +7,7 @@ import {
   type DocumentInfo,
   type ModelSettings,
   type ReadyResponse,
+  ModelSettingsRequiredError,
   askStream,
   createConversation,
   deleteConversation,
@@ -111,11 +112,13 @@ export default function App() {
     setStatus("正在提交问题");
     stickToBottom.current = true;
     setShowJumpToLatest(false);
+    let createdConversationId: string | null = null;
     try {
       let activeConversationId = conversationId;
       if (!activeConversationId) {
         const created = await createConversation(trimmed.slice(0, 80));
         activeConversationId = created.id;
+        createdConversationId = created.id;
         setConversationId(created.id);
       }
       const result = await askStream(
@@ -135,8 +138,18 @@ export default function App() {
       if (result.sources.length) setSelectedSource(result.sources[0]);
       setConversations(await getConversations());
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-      setStatus("请求失败");
+      if (reason instanceof ModelSettingsRequiredError) {
+        if (createdConversationId) {
+          await deleteConversation(createdConversationId);
+          setConversationId(null);
+        }
+        setError(null);
+        setStatus("请配置模型 API Key");
+        setSettingsOpen(true);
+      } else {
+        setError(reason instanceof Error ? reason.message : String(reason));
+        setStatus("请求失败");
+      }
     } finally {
       setLoading(false);
       setStreamedText("");

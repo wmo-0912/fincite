@@ -10,6 +10,10 @@
 
 The browser never receives a saved plaintext key.
 
+If an open-ended question is submitted without a key, the backend returns the
+structured SSE code `MODEL_NOT_CONFIGURED`; the web client opens the model
+settings dialog automatically instead of only showing an error string.
+
 ## Storage
 
 - MySQL table: `model_settings`

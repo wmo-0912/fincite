@@ -1,6 +1,6 @@
 # Release Notes
 
-## v1.3.0-rc
+## v1.3.1-rc
 
 ### Included
 
@@ -24,6 +24,8 @@
   `STREAM_CHUNK_CHARS` and `STREAM_DELAY_MS`.
 - Web model settings for session-scoped Qwen API keys and editable primary/fallback
   model IDs, with encrypted MySQL persistence.
+- Automatic model-settings dialog when an open-ended question requires an
+  unconfigured API key.
 - Dockerfile and Docker Compose.
 - Automated metric, refusal and text evaluations.
 
