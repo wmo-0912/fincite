@@ -285,6 +285,29 @@ class ReportRepository:
             row["bbox"] = _normalize_bbox(row["bbox"])
         return rows
 
+    def load_all_metrics(self) -> list[dict[str, Any]]:
+        connection = self.database.connect(autocommit=True)
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT m.metric_key, m.report_year, m.value_decimal, m.unit,
+                           m.display_value, m.raw_value, m.raw_unit,
+                           m.document_id, m.pdf_page, m.chunk_id, m.row_label,
+                           m.column_label, c.text AS chunk_text,
+                           c.reported_page, c.section, c.bbox
+                    FROM metrics m
+                    JOIN chunks c ON c.chunk_id = m.chunk_id
+                    ORDER BY m.metric_key, m.report_year
+                    """
+                )
+                rows = cursor.fetchall()
+        finally:
+            connection.close()
+        for row in rows:
+            row["bbox"] = _normalize_bbox(row["bbox"])
+        return rows
+
     def record_index_manifest(self, manifest: dict[str, Any]) -> None:
         with self.database.transaction() as cursor:
             cursor.execute(

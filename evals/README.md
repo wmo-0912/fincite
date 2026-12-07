@@ -14,6 +14,7 @@
 | `gold/share-v1.jsonl` | 6 | 国内收入 4 年和智能家居收入 2 年占营业收入比例 |
 | `gold/contribution-v1.jsonl` | 11 | 同口径分项收入对总营收增长的贡献百分点 |
 | `gold/decomposition-v1.jsonl` | 2 | 2023 旧口径与 2025 新口径的多业务贡献分解和残差 |
+| `gold/independent-v1.jsonl` | 55 | 46 个不同年度指标事实、4 道文本题和 5 道拒答题 |
 | `gold/mixed-v1.jsonl` | 80 | 由上述题集和同义改写组成的回归矩阵 |
 
 这些题用于验证路由、MySQL 指标、页码出处和拒答，不覆盖复杂跨页解释、
@@ -53,4 +54,5 @@
 - 收入占比 6 题评测结果见 `SHARE_RESULT.md`。
 - 业务增长贡献 11 题评测结果见 `CONTRIBUTION_RESULT.md`。
 - 多业务贡献分解 2 题评测结果见 `DECOMPOSITION_RESULT.md`。
+- 独立事实集 51 条确定性评测见 `INDEPENDENT_RESULT.md`。
 - 不能把当前种子集成绩写成完整 RAG 准确率。

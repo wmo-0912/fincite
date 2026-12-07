@@ -181,6 +181,10 @@ Viewer 与 Worker。若文本层无法精确匹配，仍会展示正确页码、
 支持多业务贡献分解和未覆盖业务残差对账，2023/2025 两组口径均通过，详见
 [贡献分解结果](D:\project\fincite\evals\DECOMPOSITION_RESULT.md)。
 
+另建立 55 条去重事实集，其中 46 个独立年度指标事实和 5 个拒答边界已完成
+确定性评测，页面、数值和引用均全部通过，详见
+[独立事实结果](D:\project\fincite\evals\INDEPENDENT_RESULT.md)。
+
 每轮开发结束可运行：
 
 ```powershell
