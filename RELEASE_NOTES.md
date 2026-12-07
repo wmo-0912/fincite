@@ -1,6 +1,6 @@
 # Release Notes
 
-## v1.0.0-rc
+## v1.1.0-rc
 
 ### Included
 
