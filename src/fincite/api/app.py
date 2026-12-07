@@ -199,6 +199,7 @@ class AskResponse(BaseModel):
     model: str
     claims: list[AskClaim]
     sources: list[AskSource]
+    metric_series: MetricQueryResponse | None = None
     latency_ms: int
 
 
@@ -700,6 +701,7 @@ def _metric_ask_response(
         model="deterministic",
         claims=claims,
         sources=list(sources_by_id.values()),
+        metric_series=result,
         latency_ms=int((time.perf_counter() - started) * 1000),
     )
 

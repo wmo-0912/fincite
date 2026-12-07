@@ -106,8 +106,22 @@ def _detect_years(question: str, allowed_years: tuple[int, ...]) -> list[int]:
         return list(sorted(allowed_years)[-3:])
     if "近四年" in question or "最近四年" in question:
         return list(sorted(allowed_years)[-4:])
+    range_years: list[int] = []
+    for start_text, end_text in re.findall(
+        r"(?<!\d)(20\d{2})\s*(?:—|–|~|～|至|到|-)\s*(20\d{2})(?!\d)",
+        question,
+    ):
+        start = min(int(start_text), int(end_text))
+        end = max(int(start_text), int(end_text))
+        range_years.extend(
+            year for year in range(start, end + 1) if year in allowed_years
+        )
     years = [
         int(value)
         for value in re.findall(r"(?<!\d)(20\d{2})(?!\d)", question)
     ]
-    return [year for year in dict.fromkeys(years) if year in allowed_years]
+    return [
+        year
+        for year in dict.fromkeys([*range_years, *years])
+        if year in allowed_years
+    ]

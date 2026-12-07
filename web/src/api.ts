@@ -29,7 +29,33 @@ export type AskResponse = {
   model: string;
   claims: AskClaim[];
   sources: AskSource[];
+  metric_series: MetricSeries | null;
   latency_ms: number;
+};
+
+export type MetricSeries = {
+  metric: string;
+  points: Array<{
+    year: number;
+    value: string;
+    unit: string;
+    display: string;
+    evidence_id: string;
+    document_id: string;
+    chunk_id: string;
+    pdf_page: number;
+    reported_page: string | null;
+    section: string | null;
+    source_label: string;
+    snippet: string;
+  }>;
+  calculations: Array<{
+    name: string;
+    expression: string;
+    result: string;
+    display: string;
+    evidence_ids: string[];
+  }>;
 };
 
 export type ReadyResponse = {

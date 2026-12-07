@@ -36,3 +36,12 @@ def test_explanation_question_does_not_route_to_metric_only() -> None:
         allowed_years=(2022, 2023, 2024, 2025),
     )
     assert plan.metric_key is None
+
+
+def test_year_range_expands_to_all_intermediate_years() -> None:
+    plan = parse_query(
+        "比较2022—2025年营业收入和同比变化",
+        explicit_years=None,
+        allowed_years=(2022, 2023, 2024, 2025),
+    )
+    assert plan.years == (2022, 2023, 2024, 2025)

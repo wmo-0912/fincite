@@ -434,6 +434,99 @@ button {
   color: #7e8a81;
 }
 
+.metric-chart-card {
+  margin-top: 14px;
+  padding: 18px 18px 12px;
+  border: 1px solid #ccd7ce;
+  border-radius: 12px;
+  background: rgba(251, 253, 250, 0.9);
+}
+
+.metric-chart-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.metric-chart-heading h3 {
+  margin: 3px 0 0;
+  font-family: Georgia, "Microsoft YaHei", serif;
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.metric-chart-heading > span {
+  color: #7a887e;
+  font-size: 9px;
+}
+
+.metric-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 8px;
+  overflow: visible;
+}
+
+.chart-grid-line {
+  stroke: #dde5de;
+  stroke-width: 1;
+}
+
+.chart-axis-label,
+.chart-year-label {
+  fill: #78857c;
+  font-size: 9px;
+}
+
+.chart-bar {
+  cursor: pointer;
+  outline: none;
+}
+
+.chart-bar rect {
+  fill: #376c50;
+  transition: fill 150ms ease;
+}
+
+.chart-bar:hover rect,
+.chart-bar:focus rect {
+  fill: #1e5339;
+}
+
+.chart-value-label {
+  fill: #2d4636;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.metric-calculation-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  border-top: 1px solid #e0e7e1;
+  padding-top: 10px;
+}
+
+.metric-calculation-strip span {
+  padding: 4px 7px;
+  border-radius: 4px;
+  color: #4c6353;
+  background: #edf4ee;
+  font-size: 9px;
+}
+
+.metric-chart-loading {
+  margin-top: 14px;
+  padding: 22px;
+  border: 1px dashed #c4d0c6;
+  border-radius: 10px;
+  text-align: center;
+  color: #708076;
+  font-size: 10px;
+}
+
 .composer {
   margin-top: 18px;
   border: 1px solid #aebdb0;

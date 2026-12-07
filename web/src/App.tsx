@@ -10,6 +10,7 @@ import {
 } from "./api";
 
 const PdfEvidenceViewer = lazy(() => import("./PdfEvidenceViewer"));
+const MetricChart = lazy(() => import("./MetricChart"));
 
 const EXAMPLES = [
   "比较2022—2025年营业收入和同比变化",
@@ -162,7 +163,19 @@ export default function App() {
             {loading ? <LoadingState status={status} /> : null}
             {error ? <div className="error-card">{error}</div> : null}
             {answer ? (
-              <AnswerCard answer={answer} onSelectSource={setSelectedSource} />
+              <>
+                <AnswerCard answer={answer} onSelectSource={setSelectedSource} />
+                {answer.metric_series ? (
+                  <Suspense
+                    fallback={<div className="metric-chart-loading">正在生成指标图…</div>}
+                  >
+                    <MetricChart
+                      answer={answer}
+                      onSelectSource={setSelectedSource}
+                    />
+                  </Suspense>
+                ) : null}
+              </>
             ) : !loading && !error ? (
               <WelcomeState />
             ) : null}

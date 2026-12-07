@@ -169,6 +169,8 @@ def test_ask_uses_deterministic_metric_route() -> None:
     assert data["route"] == "metric"
     assert data["status"] == "answered"
     assert "4564.52亿元" in data["answer"]
+    assert data["metric_series"]["points"][0]["year"] == 2025
+    assert data["metric_series"]["points"][0]["unit"] == "CNY"
 
 
 def test_ask_validates_general_claims_against_evidence() -> None:
