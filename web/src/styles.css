@@ -1221,7 +1221,8 @@ button {
   font-weight: 700;
 }
 
-.settings-dialog input {
+.settings-dialog input,
+.settings-dialog select {
   width: 100%;
   border: 1px solid #c7d2c8;
   border-radius: 7px;
@@ -1231,7 +1232,8 @@ button {
   outline: none;
 }
 
-.settings-dialog input:focus {
+.settings-dialog input:focus,
+.settings-dialog select:focus {
   border-color: #6e9479;
   box-shadow: 0 0 0 3px rgba(83, 128, 94, 0.12);
 }
@@ -1245,6 +1247,28 @@ button {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+
+.settings-model-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.settings-model-label button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #497258;
+  font-size: 9px;
+  text-decoration: underline;
+}
+
+.settings-model-hint {
+  margin: 2px 0 12px;
+  color: #5f6f63;
+  font-size: 9px;
 }
 
 .settings-security-note {

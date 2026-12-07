@@ -1,5 +1,15 @@
 # Release Notes
 
+## v1.4.1-rc
+
+### Included
+
+- Loaded platform models are now shown in explicit primary and fallback
+  drop-down selectors instead of browser-dependent datalist suggestions.
+- Either model selector can switch to manual input for providers that do not
+  expose a complete or usable model list.
+- Changing the Base URL or API Key clears stale model choices.
+
 ## v1.4.0-rc
 
 ### Included

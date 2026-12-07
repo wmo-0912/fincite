@@ -28,6 +28,7 @@ export default function ModelSettingsDialog({
   const [baseUrl, setBaseUrl] = useState("");
   const [maskedKey, setMaskedKey] = useState<string | null>(null);
   const [models, setModels] = useState<string[]>([]);
+  const [manualModels, setManualModels] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -39,6 +40,8 @@ export default function ModelSettingsDialog({
     setFallbackModel(initial.fallback_model);
     setMaskedKey(initial.masked_api_key);
     setApiKey("");
+    setModels([]);
+    setManualModels(false);
     setMessage("");
   }, [initial, open]);
 
@@ -77,7 +80,7 @@ export default function ModelSettingsDialog({
     setBusy(true);
     try {
       const result = await testModelSettings(probeInput());
-      setModels(result.models);
+      applyModels(result.models);
       setMessage(
         `${result.message}；主模型${result.primary_available ? "可用" : "不可用"}，` +
           `备用模型${result.fallback_available ? "可用" : "不可用"}`,
@@ -93,13 +96,7 @@ export default function ModelSettingsDialog({
     setBusy(true);
     try {
       const result = await listAvailableModels(probeInput());
-      setModels(result);
-      if (result.length && !result.includes(primaryModel)) {
-        setPrimaryModel(result[0]);
-      }
-      if (result.length && !result.includes(fallbackModel)) {
-        setFallbackModel(result[Math.min(1, result.length - 1)]);
-      }
+      applyModels(result);
       setMessage(`已读取 ${result.length} 个可用模型。`);
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : String(reason));
@@ -130,6 +127,17 @@ export default function ModelSettingsDialog({
       primary_model: primaryModel.trim(),
       fallback_model: fallbackModel.trim(),
     };
+  }
+
+  function applyModels(result: string[]) {
+    setModels(result);
+    setManualModels(false);
+    if (result.length && !result.includes(primaryModel)) {
+      setPrimaryModel(result[0]);
+    }
+    if (result.length && !result.includes(fallbackModel)) {
+      setFallbackModel(result[Math.min(1, result.length - 1)]);
+    }
   }
 
   return (
@@ -165,7 +173,11 @@ export default function ModelSettingsDialog({
           <input
             value={baseUrl}
             placeholder="https://platform.example.com/v1"
-            onChange={(event) => setBaseUrl(event.target.value)}
+            onChange={(event) => {
+              setBaseUrl(event.target.value);
+              setModels([]);
+              setManualModels(false);
+            }}
           />
         </label>
 
@@ -176,31 +188,80 @@ export default function ModelSettingsDialog({
             value={apiKey}
             autoComplete="off"
             placeholder={maskedKey ?? "输入你的 API Key"}
-            onChange={(event) => setApiKey(event.target.value)}
+            onChange={(event) => {
+              setApiKey(event.target.value);
+              setModels([]);
+              setManualModels(false);
+            }}
           />
         </label>
 
         <div className="settings-model-grid">
           <label>
-            <span>主模型</span>
-            <input
-              value={primaryModel}
-              list="available-models"
-              onChange={(event) => setPrimaryModel(event.target.value)}
-            />
+            <span className="settings-model-label">
+              主模型
+              <button
+                type="button"
+                onClick={() => setManualModels((value) => !value)}
+              >
+                {manualModels ? "列表选择" : "手动输入"}
+              </button>
+            </span>
+            {models.length > 0 && !manualModels ? (
+              <select
+                value={primaryModel}
+                onChange={(event) => setPrimaryModel(event.target.value)}
+              >
+                {models.map((model) => (
+                  <option key={model} value={model}>{model}</option>
+                ))}
+              </select>
+            ) : (
+              <input
+                value={primaryModel}
+                list="available-models"
+                placeholder="输入平台返回的模型 ID"
+                onChange={(event) => setPrimaryModel(event.target.value)}
+              />
+            )}
           </label>
           <label>
-            <span>备用模型</span>
-            <input
-              value={fallbackModel}
-              list="available-models"
-              onChange={(event) => setFallbackModel(event.target.value)}
-            />
+            <span className="settings-model-label">
+              备用模型
+              <button
+                type="button"
+                onClick={() => setManualModels((value) => !value)}
+              >
+                {manualModels ? "列表选择" : "手动输入"}
+              </button>
+            </span>
+            {models.length > 0 && !manualModels ? (
+              <select
+                value={fallbackModel}
+                onChange={(event) => setFallbackModel(event.target.value)}
+              >
+                {models.map((model) => (
+                  <option key={model} value={model}>{model}</option>
+                ))}
+              </select>
+            ) : (
+              <input
+                value={fallbackModel}
+                list="available-models"
+                placeholder="输入平台返回的模型 ID"
+                onChange={(event) => setFallbackModel(event.target.value)}
+              />
+            )}
           </label>
         </div>
         <datalist id="available-models">
           {models.map((model) => <option key={model} value={model} />)}
         </datalist>
+        {models.length > 0 ? (
+          <p className="settings-model-hint">
+            已从平台读取 {models.length} 个模型，可分别选择主模型和备用模型。
+          </p>
+        ) : null}
 
         <div className="settings-security-note">
           支持任意 OpenAI 兼容平台。Key 在 MySQL 中仅保存 AES-GCM 密文；

@@ -6,8 +6,11 @@
 2. Enter a platform name and its OpenAI-compatible Base URL.
 3. Enter the platform API Key.
 4. Use “读取模型列表” to call the platform's `/models` endpoint and select
-   primary and fallback model IDs.
+   primary and fallback model IDs from the resulting drop-downs.
 5. Use “加密保存” to persist the platform configuration.
+
+When a platform does not expose a usable model list, switch either model field to
+“手动输入” and enter the exact model ID accepted by that platform.
 
 The model-list and connection-test buttons use the values currently in the form,
 so it is not necessary to save the Key before testing. If the Key field is left
