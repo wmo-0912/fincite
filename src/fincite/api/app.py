@@ -56,6 +56,10 @@ from fincite.generation.client import (
     ModelNotConfigured,
     QwenGateway,
 )
+from fincite.generation.platforms import (
+    EndpointValidationError,
+    validate_model_base_url,
+)
 from fincite.generation.prompts import SYSTEM_PROMPT, build_evidence_prompt
 from fincite.query.parser import METRIC_LABELS, parse_query
 from fincite.retrieval.dense import DenseIndex, SentenceTransformerEmbedder
@@ -281,14 +285,24 @@ class RevenueForecastResponse(BaseModel):
 
 
 class ModelSettingsUpdate(BaseModel):
+    provider_name: str = Field(default="OpenAI Compatible", min_length=1, max_length=64)
+    base_url: str = Field(min_length=8, max_length=512)
     api_key: str = Field(min_length=8, max_length=512)
     primary_model: str = Field(min_length=1, max_length=128)
     fallback_model: str = Field(min_length=1, max_length=128)
 
 
+class ModelProbeRequest(BaseModel):
+    base_url: str = Field(default="", max_length=512)
+    api_key: str = Field(default="", max_length=512)
+    primary_model: str = Field(default="", max_length=128)
+    fallback_model: str = Field(default="", max_length=128)
+
+
 class ModelSettingsResponse(BaseModel):
     configured: bool
     source: Literal["user", "environment", "none"]
+    provider_name: str
     base_url: str
     primary_model: str
     fallback_model: str
@@ -422,6 +436,7 @@ def get_model_settings(request: Request, response: Response) -> ModelSettingsRes
         return ModelSettingsResponse(
             configured=True,
             source="user",
+            provider_name=record.provider,
             base_url=record.base_url,
             primary_model=record.primary_model,
             fallback_model=record.fallback_model,
@@ -431,6 +446,7 @@ def get_model_settings(request: Request, response: Response) -> ModelSettingsRes
         return ModelSettingsResponse(
             configured=True,
             source="environment",
+            provider_name="Qwen Compatible",
             base_url=current.qwen_base_url,
             primary_model=current.qwen_primary_model,
             fallback_model=current.qwen_fallback_model,
@@ -439,6 +455,7 @@ def get_model_settings(request: Request, response: Response) -> ModelSettingsRes
     return ModelSettingsResponse(
         configured=False,
         source="none",
+        provider_name="Qwen Compatible",
         base_url=current.qwen_base_url,
         primary_model=current.qwen_primary_model,
         fallback_model=current.qwen_fallback_model,
@@ -454,14 +471,21 @@ def update_model_settings(
 ) -> ModelSettingsResponse:
     session_id = _session_id(request, response)
     current = getattr(request.app.state, "settings", settings)
+    try:
+        base_url = validate_model_base_url(
+            payload.base_url,
+            allow_private=current.allow_private_model_endpoints,
+        )
+    except EndpointValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     encrypted = _get_secret_cipher(request).encrypt(
         payload.api_key,
         associated_data=session_id.encode("utf-8"),
     )
     record = ModelSettingRecord(
         owner_key=session_id,
-        provider="qwen",
-        base_url=current.qwen_base_url,
+        provider=payload.provider_name,
+        base_url=base_url,
         primary_model=payload.primary_model,
         fallback_model=payload.fallback_model,
         encrypted_api_key=encrypted.ciphertext,
@@ -476,6 +500,7 @@ def update_model_settings(
     return ModelSettingsResponse(
         configured=True,
         source="user",
+        provider_name=record.provider,
         base_url=record.base_url,
         primary_model=record.primary_model,
         fallback_model=record.fallback_model,
@@ -494,9 +519,25 @@ def delete_model_settings(request: Request) -> dict[str, bool]:
     return {"deleted": True}
 
 
-@app.get("/api/v1/model-settings/models", response_model=list[str])
+@app.get(
+    "/api/v1/model-settings/models",
+    response_model=list[str],
+    deprecated=True,
+)
 def get_available_models(request: Request) -> list[str]:
-    credential = _resolve_model_credential(request)
+    return _list_provider_models(_stored_model_credential_or_422(request))
+
+
+@app.post("/api/v1/model-settings/models", response_model=list[str])
+def list_available_models(
+    payload: ModelProbeRequest,
+    request: Request,
+) -> list[str]:
+    credential = _probe_model_credential(request, payload)
+    return _list_provider_models(credential)
+
+
+def _list_provider_models(credential: ModelCredential) -> list[str]:
     try:
         return QwenGateway(credential).list_models()
     except Exception as exc:  # provider SDK errors vary by version
@@ -507,8 +548,11 @@ def get_available_models(request: Request) -> list[str]:
 
 
 @app.post("/api/v1/model-settings/test", response_model=ModelTestResponse)
-def test_model_settings(request: Request) -> ModelTestResponse:
-    credential = _resolve_model_credential(request)
+def test_model_settings(
+    payload: ModelProbeRequest,
+    request: Request,
+) -> ModelTestResponse:
+    credential = _probe_model_credential(request, payload)
     try:
         models = QwenGateway(credential).list_models()
     except Exception as exc:  # provider SDK errors vary by version
@@ -718,6 +762,64 @@ def _resolve_model_credential(request: Request) -> ModelCredential:
     if current.qwen_api_key:
         return ModelCredential.from_settings(current)
     raise ModelNotConfigured("请先在模型设置中配置 API Key")
+
+
+def _stored_model_credential_or_422(request: Request) -> ModelCredential:
+    try:
+        return _resolve_model_credential(request)
+    except ModelNotConfigured as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="请先输入 API Key，或先加密保存模型配置",
+        ) from exc
+
+
+def _probe_model_credential(
+    request: Request,
+    payload: ModelProbeRequest,
+) -> ModelCredential:
+    current = getattr(request.app.state, "settings", settings)
+    api_key = payload.api_key.strip()
+    base_url = payload.base_url.strip()
+    primary_model = payload.primary_model.strip() or current.qwen_primary_model
+    fallback_model = payload.fallback_model.strip() or current.qwen_fallback_model
+
+    if api_key:
+        if not base_url:
+            raise HTTPException(
+                status_code=422,
+                detail="请输入模型平台 Base URL",
+            )
+        try:
+            validated_base_url = validate_model_base_url(
+                base_url,
+                allow_private=current.allow_private_model_endpoints,
+            )
+        except EndpointValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return ModelCredential(
+            base_url=validated_base_url,
+            api_key=api_key,
+            primary_model=primary_model,
+            fallback_model=fallback_model,
+            timeout_seconds=current.qwen_timeout_seconds,
+            max_output_tokens=current.qwen_max_output_tokens,
+        )
+
+    stored = _stored_model_credential_or_422(request)
+    if base_url and base_url.rstrip("/") != stored.base_url.rstrip("/"):
+        raise HTTPException(
+            status_code=422,
+            detail="修改 Base URL 后请重新输入 API Key，避免把已保存的 Key 发送到其他地址",
+        )
+    return ModelCredential(
+        base_url=stored.base_url,
+        api_key=stored.api_key,
+        primary_model=primary_model,
+        fallback_model=fallback_model,
+        timeout_seconds=stored.timeout_seconds,
+        max_output_tokens=stored.max_output_tokens,
+    )
 
 
 def _load_metric_rows(

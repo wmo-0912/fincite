@@ -24,6 +24,7 @@ export default function ModelSettingsDialog({
   const [apiKey, setApiKey] = useState("");
   const [primaryModel, setPrimaryModel] = useState("qwen3.8-max");
   const [fallbackModel, setFallbackModel] = useState("deepseek-v4.1-flash");
+  const [providerName, setProviderName] = useState("OpenAI Compatible");
   const [baseUrl, setBaseUrl] = useState("");
   const [maskedKey, setMaskedKey] = useState<string | null>(null);
   const [models, setModels] = useState<string[]>([]);
@@ -32,6 +33,7 @@ export default function ModelSettingsDialog({
 
   useEffect(() => {
     if (!initial) return;
+    setProviderName(initial.provider_name);
     setBaseUrl(initial.base_url);
     setPrimaryModel(initial.primary_model);
     setFallbackModel(initial.fallback_model);
@@ -47,9 +49,15 @@ export default function ModelSettingsDialog({
       setMessage("请输入 API Key。");
       return;
     }
+    if (!baseUrl.trim()) {
+      setMessage("请输入模型平台 Base URL。");
+      return;
+    }
     setBusy(true);
     try {
       const updated = await updateModelSettings({
+        provider_name: providerName.trim() || "OpenAI Compatible",
+        base_url: baseUrl.trim(),
         api_key: apiKey.trim(),
         primary_model: primaryModel.trim(),
         fallback_model: fallbackModel.trim(),
@@ -68,7 +76,7 @@ export default function ModelSettingsDialog({
   async function test() {
     setBusy(true);
     try {
-      const result = await testModelSettings();
+      const result = await testModelSettings(probeInput());
       setModels(result.models);
       setMessage(
         `${result.message}；主模型${result.primary_available ? "可用" : "不可用"}，` +
@@ -84,8 +92,14 @@ export default function ModelSettingsDialog({
   async function loadModels() {
     setBusy(true);
     try {
-      const result = await listAvailableModels();
+      const result = await listAvailableModels(probeInput());
       setModels(result);
+      if (result.length && !result.includes(primaryModel)) {
+        setPrimaryModel(result[0]);
+      }
+      if (result.length && !result.includes(fallbackModel)) {
+        setFallbackModel(result[Math.min(1, result.length - 1)]);
+      }
       setMessage(`已读取 ${result.length} 个可用模型。`);
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : String(reason));
@@ -109,6 +123,15 @@ export default function ModelSettingsDialog({
     }
   }
 
+  function probeInput() {
+    return {
+      base_url: baseUrl.trim(),
+      api_key: apiKey.trim(),
+      primary_model: primaryModel.trim(),
+      fallback_model: fallbackModel.trim(),
+    };
+  }
+
   return (
     <div className="settings-backdrop" role="presentation" onMouseDown={onClose}>
       <section
@@ -129,8 +152,21 @@ export default function ModelSettingsDialog({
         </header>
 
         <label>
-          <span>千问平台地址</span>
-          <input value={baseUrl} readOnly />
+          <span>平台名称</span>
+          <input
+            value={providerName}
+            placeholder="例如：千问平台、公司网关、OpenAI Compatible"
+            onChange={(event) => setProviderName(event.target.value)}
+          />
+        </label>
+
+        <label>
+          <span>Base URL</span>
+          <input
+            value={baseUrl}
+            placeholder="https://platform.example.com/v1"
+            onChange={(event) => setBaseUrl(event.target.value)}
+          />
         </label>
 
         <label>
@@ -167,8 +203,8 @@ export default function ModelSettingsDialog({
         </datalist>
 
         <div className="settings-security-note">
-          Key 通过 HTTPS 提交，在 MySQL 中仅保存 AES-GCM 密文。
-          浏览器不会读取已保存的明文 Key，也不会把 Key 写入 localStorage。
+          支持任意 OpenAI 兼容平台。Key 在 MySQL 中仅保存 AES-GCM 密文；
+          浏览器不会读取已保存的明文 Key。公网平台必须使用 HTTPS。
         </div>
 
         {maskedKey ? <p className="settings-masked">当前配置：{maskedKey}</p> : null}

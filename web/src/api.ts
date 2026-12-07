@@ -86,6 +86,7 @@ export type ConversationDetail = ConversationSummary & {
 export type ModelSettings = {
   configured: boolean;
   source: "user" | "environment" | "none";
+  provider_name: string;
   base_url: string;
   primary_model: string;
   fallback_model: string;
@@ -183,6 +184,8 @@ export async function getModelSettings(): Promise<ModelSettings> {
 }
 
 export async function updateModelSettings(input: {
+  provider_name: string;
+  base_url: string;
   api_key: string;
   primary_model: string;
   fallback_model: string;
@@ -203,16 +206,45 @@ export async function deleteModelSettings(): Promise<void> {
   if (!response.ok) throw new Error(`delete model settings failed: ${response.status}`);
 }
 
-export async function listAvailableModels(): Promise<string[]> {
-  const response = await fetch("/api/v1/model-settings/models");
-  if (!response.ok) throw new Error(await response.text());
+export type ModelProbeInput = {
+  base_url: string;
+  api_key: string;
+  primary_model: string;
+  fallback_model: string;
+};
+
+export async function listAvailableModels(
+  input: ModelProbeInput,
+): Promise<string[]> {
+  const response = await fetch("/api/v1/model-settings/models", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) throw new Error(await responseError(response));
   return response.json();
 }
 
-export async function testModelSettings(): Promise<ModelTestResult> {
-  const response = await fetch("/api/v1/model-settings/test", {method: "POST"});
-  if (!response.ok) throw new Error(await response.text());
+export async function testModelSettings(
+  input: ModelProbeInput,
+): Promise<ModelTestResult> {
+  const response = await fetch("/api/v1/model-settings/test", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) throw new Error(await responseError(response));
   return response.json();
+}
+
+async function responseError(response: Response): Promise<string> {
+  const text = await response.text();
+  try {
+    const payload = JSON.parse(text) as {detail?: string};
+    return payload.detail ?? text;
+  } catch {
+    return text || `request failed: ${response.status}`;
+  }
 }
 
 export async function askStream(

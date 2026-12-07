@@ -46,7 +46,7 @@ class ModelCredential:
         )
 
 
-class QwenGateway:
+class OpenAICompatibleGateway:
     def __init__(
         self,
         credential: ModelCredential | Settings,
@@ -95,10 +95,14 @@ class QwenGateway:
                 except Exception as exc:  # provider SDK errors vary by version
                     mode = "json" if use_json_mode else "text-json"
                     errors.append(f"{model}[{mode}]: {type(exc).__name__}: {exc}")
-        raise ModelCallError("all configured Qwen models failed: " + " | ".join(errors))
+        raise ModelCallError("all configured models failed: " + " | ".join(errors))
 
     def list_models(self) -> list[str]:
         return sorted(model.id for model in self.client.models.list().data)
+
+
+# Backward-compatible alias for imports and older integrations.
+QwenGateway = OpenAICompatibleGateway
 
 
 def _strip_code_fence(content: str) -> str:

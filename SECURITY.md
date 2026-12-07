@@ -23,6 +23,13 @@
 - Conversation access uses an HttpOnly anonymous session cookie.
 - User model keys are AES-GCM encrypted in MySQL and bound to the current session.
 - Never expose the `MODEL_SETTINGS_ENCRYPTION_KEY` master secret.
+- Model Base URLs must be HTTP(S), cannot contain embedded credentials or
+  fragments, and public endpoints must use HTTPS.
+- Private, loopback and link-local model endpoints are blocked by default to
+  reduce SSRF exposure. `ALLOW_PRIVATE_MODEL_ENDPOINTS=true` is only for trusted
+  local development.
+- A saved model Key is not sent to a changed Base URL unless the user re-enters
+  the Key.
 
 ## Citations
 

@@ -1,5 +1,23 @@
 # Release Notes
 
+## v1.4.0-rc
+
+### Included
+
+- Any OpenAI-compatible model platform can be configured from the web UI.
+- Editable platform name, Base URL, API Key, primary model and fallback model.
+- Model list discovery through the configured platform's `/models` endpoint.
+- Encrypted, session-scoped model settings remain in MySQL.
+- Endpoint validation blocks unsafe schemes, embedded credentials, fragments
+  and private-network targets by default.
+- Model-list and connection tests use unsaved form values, with actionable 422
+  errors instead of Internal Server Error responses.
+
+### Validation
+
+- Generic-platform and endpoint-validation regression tests pass.
+- Ruff and TypeScript/Vite builds pass.
+
 ## v1.3.1-rc
 
 ### Included

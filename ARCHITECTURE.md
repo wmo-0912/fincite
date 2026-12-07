@@ -16,7 +16,7 @@ flowchart LR
   M --> E["Evidence registry"]
   C --> E
   R --> E
-  E --> L["qwen3.8-max"]
+  E --> L["OpenAI-compatible primary"]
   L -->|failure| F["deepseek-v4.1-flash"]
   L --> V["Claim and citation validator"]
   F --> V
@@ -70,9 +70,9 @@ Next-year revenue forecast is a separate deterministic module with
 The generation endpoint is OpenAI-compatible:
 
 ```text
-QWEN_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
-QWEN_PRIMARY_MODEL=qwen3.8-max
-QWEN_FALLBACK_MODEL=deepseek-v4.1-flash
+QWEN_BASE_URL=https://platform.example.com/v1
+QWEN_PRIMARY_MODEL=primary-model
+QWEN_FALLBACK_MODEL=fallback-model
 ```
 
 If the primary model fails, the fallback model is attempted. Empty or invalid

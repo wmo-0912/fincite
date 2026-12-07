@@ -103,7 +103,7 @@ FinCite 是一个面向个人投研学习、课程展示和软件工程实习作
 | MySQL 持久化 | 已完成：报告、页面、chunk、指标、向量和索引运行记录 |
 | 检索 | 已完成 BM25 + BGE 向量混合检索 |
 | 指标分析 | 已完成 46 个指标及同比、地区、产品口径和分红证据 |
-| 问答生成 | 已完成千问平台双模型、claim 校验与拒答；已实测 qwen3.8-max |
+| 问答生成 | 已完成 OpenAI 兼容平台双模型、claim 校验与拒答；默认实测 qwen3.8-max |
 | 前端 | 已完成 React 问答、PDF.js 页码定位与高亮、跨年柱状图和来源联动 |
 | 会话记忆 | 已完成 MySQL 持久化、历史侧栏和追问上下文继承 |
 | 评测 | 已完成 80 条混合回归矩阵；独立人工黄金题仍需扩展 |
@@ -145,7 +145,7 @@ cd ..
 - `GET /api/v1/model-settings`
 - `PUT /api/v1/model-settings`
 - `DELETE /api/v1/model-settings`
-- `GET /api/v1/model-settings/models`
+- `POST /api/v1/model-settings/models`
 - `POST /api/v1/model-settings/test`
 - `POST /api/v1/conversations`
 - `GET /api/v1/conversations`
@@ -155,7 +155,7 @@ cd ..
 持久化使用本机 MySQL `fincite` 数据库。原始 PDF、模型、pip 缓存和临时文件位于
 `D:\project\fincite`，不写入 C 盘用户缓存或仓库历史。
 
-生成模型统一使用千问平台的 OpenAI 兼容接口。本地 `.env` 配置：
+生成模型使用 OpenAI 兼容接口。服务端可通过 `.env` 配置默认平台：
 
 ```text
 QWEN_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
@@ -167,9 +167,14 @@ QWEN_FALLBACK_MODEL=deepseek-v4.1-flash
 主模型调用失败时自动尝试备用模型。若平台实际模型 ID 与本配置不同，只需修改
 `QWEN_PRIMARY_MODEL` 和 `QWEN_FALLBACK_MODEL`，无需改动代码。
 
-也可以在网页右上角“模型设置”中输入自己的 API Key 和模型 ID。用户 Key 使用
-AES-GCM 加密保存到 MySQL，只按当前 HttpOnly 会话读取；浏览器和 API 不会收到
-已保存的明文 Key。环境变量配置仅作为可选的服务端默认值。
+网页右上角“模型设置”支持任意 OpenAI 兼容平台。用户可以填写平台名称、Base URL、
+API Key，并通过平台 `/models` 接口读取模型列表后选择主模型和备用模型。列表读取和
+连接测试直接使用表单中的值，无需先保存。用户 Key 使用 AES-GCM 加密保存到 MySQL，
+只按当前 HttpOnly 会话读取；浏览器和 API 不会收到已保存的明文 Key。环境变量配置
+仅作为可选的服务端默认值。
+
+公网平台必须使用 HTTPS。私有地址和本地 Ollama 等端点默认禁用；仅在本机开发时，
+可在被忽略的 `.env` 中设置 `ALLOW_PRIVATE_MODEL_ENDPOINTS=true`。
 
 未配置 Key 时提交开放式问题，系统会发送 `MODEL_NOT_CONFIGURED`，网页自动弹出
 “模型设置”对话框。指标、预测、占比和贡献分析等确定性功能不依赖 Key。

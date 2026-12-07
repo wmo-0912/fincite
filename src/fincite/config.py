@@ -39,6 +39,7 @@ class Settings:
     stream_chunk_chars: int
     stream_delay_ms: int
     model_settings_encryption_key: str
+    allow_private_model_endpoints: bool
     api_token: str | None
     rate_limit_per_minute: int
     max_model_calls: int
@@ -93,6 +94,11 @@ class Settings:
                 "MODEL_SETTINGS_ENCRYPTION_KEY",
                 "change_me_to_a_long_random_secret",
             ),
+            allow_private_model_endpoints=os.getenv(
+                "ALLOW_PRIVATE_MODEL_ENDPOINTS",
+                "false",
+            ).lower()
+            in {"1", "true", "yes"},
             api_token=os.getenv("RAG_API_TOKEN") or None,
             rate_limit_per_minute=int(os.getenv("RAG_RATE_LIMIT", "10")),
             max_model_calls=int(os.getenv("RAG_MAX_MODEL_CALLS", "3")),
