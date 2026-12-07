@@ -95,3 +95,14 @@ def test_next_year_revenue_forecast_is_detected() -> None:
     assert plan.metric_key == "revenue"
     assert plan.forecast_year == 2026
     assert plan.unsupported_years == ()
+
+
+def test_plain_income_word_is_inferred_for_forecast() -> None:
+    plan = parse_query(
+        "帮我预测2026年的收入",
+        explicit_years=None,
+        allowed_years=(2022, 2023, 2024, 2025),
+    )
+    assert plan.metric_key == "revenue"
+    assert plan.forecast_year == 2026
+    assert plan.unsupported_years == ()

@@ -1,6 +1,6 @@
 # Release Notes
 
-## v1.2.0-rc
+## v1.2.1-rc
 
 ### Included
 
@@ -19,12 +19,13 @@
 - Fixed-height chat transcript with independent scrolling and jump-to-latest.
 - Deterministic next-year revenue forecasting with explicit forecast metadata
   and conservative/base/optimistic scenarios.
+- Natural-language forecast routing for phrases such as “帮我预测2026年的收入”.
 - Dockerfile and Docker Compose.
 - Automated metric, refusal and text evaluations.
 
 ### Validation
 
-- 69 automated tests.
+- 70 automated tests.
 - Ruff and TypeScript/Vite builds pass.
 - Local API readiness is `ready`.
 

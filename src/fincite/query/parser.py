@@ -124,6 +124,18 @@ def parse_query(
         if any(alias.upper() in upper for alias in aliases):
             metric_key = key
             break
+    latest_year = max(allowed_years)
+    next_year_requested = latest_year + 1 in mentioned_years
+    forecast_intent = any(
+        term in question for term in ("预测", "预计", "估计", "展望")
+    )
+    if (
+        metric_key is None
+        and next_year_requested
+        and forecast_intent
+        and "收入" in question
+    ):
+        metric_key = "revenue"
     qualitative_disclosure = (
         "OBM" in upper
         or ("规模" in question and "占比" in question and "如何" in question)
@@ -142,7 +154,6 @@ def parse_query(
         calculation = "share"
     else:
         calculation = None
-    latest_year = max(allowed_years)
     forecast_year = (
         latest_year + 1
         if metric_key == "revenue"
