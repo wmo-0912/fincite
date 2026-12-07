@@ -332,6 +332,7 @@ function WelcomeState() {
 }
 
 function routeLabel(answer: AskResponse): string {
+  if (answer.route === "metric_decomposition") return "贡献分解";
   if (answer.route === "metric_contribution") return "贡献分析";
   if (answer.route === "metric_share") return "占比计算";
   if (answer.route.startsWith("metric")) return "确定性指标";

@@ -36,7 +36,12 @@ from fincite.citation.service import (
     validate_claims,
 )
 from fincite.config import get_settings
-from fincite.domain.models import BoundingBox, ClaimDraft, Evidence
+from fincite.domain.models import (
+    BoundingBox,
+    ClaimDraft,
+    Evidence,
+    RegisteredEvidence,
+)
 from fincite.generation.client import (
     ModelCallError,
     ModelNotConfigured,
@@ -146,6 +151,7 @@ class MetricPoint(BaseModel):
     section: str | None
     source_label: str
     snippet: str
+    label: str | None = None
 
 
 class MetricCalculation(BaseModel):
@@ -596,6 +602,14 @@ def ask(req: AskRequest, request: Request) -> AskResponse:
             retrieval_mode="none",
         )
 
+    if plan.calculation == "decomposition":
+        return _decomposition_ask_response(
+            request_id=request_id,
+            started=started,
+            years=plan.years,
+            request=request,
+        )
+
     if plan.metric_key:
         if plan.calculation == "contribution":
             return _contribution_ask_response(
@@ -1007,6 +1021,273 @@ def _contribution_ask_response(
         model="deterministic",
         claims=claims,
         sources=list(sources_by_id.values()),
+        metric_series=series,
+        latency_ms=int((time.perf_counter() - started) * 1000),
+    )
+
+
+def _decomposition_ask_response(
+    *,
+    request_id: str,
+    started: float,
+    years: tuple[int, ...],
+    request: Request,
+) -> AskResponse:
+    current = getattr(request.app.state, "settings", settings)
+    target_year = max(years)
+    previous_year = target_year - 1
+    if previous_year not in current.report_years:
+        raise HTTPException(
+            status_code=422,
+            detail=f"cannot decompose {target_year} without {previous_year} data",
+        )
+    component_keys = (
+        ("smart_home_revenue", "commercial_industrial_revenue")
+        if target_year >= 2024
+        else (
+            "hvac_revenue",
+            "consumer_appliance_revenue",
+            "legacy_robotics_revenue",
+        )
+    )
+    component_rows: dict[str, dict[int, dict]] = {}
+    for key in component_keys:
+        rows = _load_metric_rows(
+            request,
+            metric_key=key,
+            years={previous_year, target_year},
+        )
+        by_year = {int(row["report_year"]): row for row in rows}
+        if previous_year not in by_year or target_year not in by_year:
+            raise HTTPException(status_code=404, detail=f"missing {key} comparison data")
+        component_rows[key] = by_year
+    revenue_rows = _load_metric_rows(
+        request,
+        metric_key="revenue",
+        years={previous_year, target_year},
+    )
+    revenue_by_year = {int(row["report_year"]): row for row in revenue_rows}
+    if previous_year not in revenue_by_year or target_year not in revenue_by_year:
+        raise HTTPException(status_code=404, detail="missing total revenue data")
+
+    registry = EvidenceRegistry()
+    chunk_to_id: dict[str, str] = {}
+
+    def register_metric(row: dict):
+        evidence = _metric_evidence(current, row)
+        existing_id = chunk_to_id.get(evidence.chunk_id)
+        if existing_id:
+            return RegisteredEvidence(evidence_id=existing_id, evidence=evidence)
+        registered = registry.register(evidence)
+        chunk_to_id[evidence.chunk_id] = registered.evidence_id
+        return registered
+
+    previous_revenue = revenue_by_year[previous_year]
+    current_revenue = revenue_by_year[target_year]
+    previous_revenue_registered = register_metric(previous_revenue)
+    current_revenue_registered = register_metric(current_revenue)
+    previous_revenue_value = Decimal(str(previous_revenue["value_decimal"]))
+    growth = yoy(
+        Decimal(str(current_revenue["value_decimal"])),
+        previous_revenue_value,
+    )
+    growth_points = growth.result * Decimal(100)
+
+    points: list[MetricPoint] = []
+    calculations: list[MetricCalculation] = []
+    claims: list[AskClaim] = [
+        AskClaim(
+            claim_id="C1",
+            text=f"{target_year}年营业收入为{current_revenue['display_value']}",
+            claim_type="extract",
+            evidence_ids=[current_revenue_registered.evidence_id],
+            verified=True,
+        ),
+        AskClaim(
+            claim_id="C2",
+            text=f"{previous_year}年营业收入为{previous_revenue['display_value']}",
+            claim_type="extract",
+            evidence_ids=[previous_revenue_registered.evidence_id],
+            verified=True,
+        ),
+    ]
+    component_contribution = Decimal(0)
+    statements: list[str] = []
+
+    for key in component_keys:
+        current_component = component_rows[key][target_year]
+        previous_component = component_rows[key][previous_year]
+        current_registered = register_metric(current_component)
+        previous_registered = register_metric(previous_component)
+        increment = delta(
+            Decimal(str(current_component["value_decimal"])),
+            Decimal(str(previous_component["value_decimal"])),
+        )
+        contribution = share(increment.result, previous_revenue_value)
+        contribution_pp = contribution.result * Decimal(100)
+        component_contribution += contribution_pp
+        display = f"{contribution_pp.quantize(Decimal('0.01'))}个百分点"
+        label = METRIC_LABELS[key]
+        points.append(
+            MetricPoint(
+                year=target_year,
+                label=label,
+                value=str(contribution_pp),
+                unit="PERCENTAGE_POINT",
+                display=display,
+                evidence_id=current_registered.evidence_id,
+                document_id=current_registered.evidence.document_id,
+                chunk_id=current_registered.evidence.chunk_id,
+                pdf_page=current_registered.evidence.pdf_page,
+                reported_page=current_registered.evidence.reported_page,
+                section=current_registered.evidence.section,
+                source_label=current_registered.evidence.source_label,
+                snippet=_metric_snippet(
+                    current_registered.evidence.text,
+                    raw_value=str(current_component.get("raw_value") or ""),
+                    row_label=str(current_component.get("row_label") or ""),
+                ),
+            )
+        )
+        evidence_ids = [
+            current_registered.evidence_id,
+            previous_registered.evidence_id,
+            previous_revenue_registered.evidence_id,
+        ]
+        calculations.append(
+            MetricCalculation(
+                name="contribution",
+                expression=(
+                    f"({current_component['display_value']} - "
+                    f"{previous_component['display_value']}) / "
+                    f"{previous_year}年营业收入"
+                ),
+                result=str(contribution.result),
+                display=display,
+                evidence_ids=evidence_ids,
+            )
+        )
+        statements.append(f"{label}贡献{display}")
+        claims.extend(
+            [
+                AskClaim(
+                    claim_id=f"C{len(claims) + 1}",
+                    text=(
+                        f"{target_year}年{label}为"
+                        f"{current_component['display_value']}"
+                    ),
+                    claim_type="extract",
+                    evidence_ids=[current_registered.evidence_id],
+                    verified=True,
+                ),
+                AskClaim(
+                    claim_id=f"C{len(claims) + 2}",
+                    text=(
+                        f"{previous_year}年{label}为"
+                        f"{previous_component['display_value']}"
+                    ),
+                    claim_type="extract",
+                    evidence_ids=[previous_registered.evidence_id],
+                    verified=True,
+                ),
+                AskClaim(
+                    claim_id=f"C{len(claims) + 3}",
+                    text=f"{label}对营业收入增长贡献{display}",
+                    claim_type="calculation",
+                    evidence_ids=evidence_ids,
+                    verified=True,
+                ),
+            ]
+        )
+
+    residual_pp = growth_points - component_contribution
+    residual_display = f"{residual_pp.quantize(Decimal('0.01'))}个百分点"
+    points.append(
+        MetricPoint(
+            year=target_year,
+            label="其他/未覆盖业务",
+            value=str(residual_pp),
+            unit="PERCENTAGE_POINT",
+            display=residual_display,
+            evidence_id=current_revenue_registered.evidence_id,
+            document_id=current_revenue_registered.evidence.document_id,
+            chunk_id=current_revenue_registered.evidence.chunk_id,
+            pdf_page=current_revenue_registered.evidence.pdf_page,
+            reported_page=current_revenue_registered.evidence.reported_page,
+            section=current_revenue_registered.evidence.section,
+            source_label=current_revenue_registered.evidence.source_label,
+            snippet=_metric_snippet(
+                current_revenue_registered.evidence.text,
+                raw_value=str(current_revenue.get("raw_value") or ""),
+                row_label=str(current_revenue.get("row_label") or ""),
+            ),
+        )
+    )
+    calculations.extend(
+        [
+            MetricCalculation(
+                name="growth",
+                expression=growth.expression,
+                result=str(growth.result),
+                display=growth.display,
+                evidence_ids=[
+                    current_revenue_registered.evidence_id,
+                    previous_revenue_registered.evidence_id,
+                ],
+            ),
+            MetricCalculation(
+                name="residual",
+                expression="总营收增速 - 已分解业务贡献合计",
+                result=str(residual_pp),
+                display=residual_display,
+                evidence_ids=[
+                    current_revenue_registered.evidence_id,
+                    previous_revenue_registered.evidence_id,
+                ],
+            ),
+        ]
+    )
+    statements.append(f"总营收增速为{growth.display}")
+    statements.append(f"其他或未覆盖业务贡献{residual_display}")
+    sources = [
+        AskSource(
+            evidence_id=item.evidence_id,
+            document_id=item.evidence.document_id,
+            chunk_id=item.evidence.chunk_id,
+            year=item.evidence.year,
+            pdf_page=item.evidence.pdf_page,
+            reported_page=item.evidence.reported_page,
+            section=item.evidence.section,
+            source_label=item.evidence.source_label,
+            snippet=item.evidence.text,
+            pdf_url=(
+                f"/api/v1/documents/{item.evidence.document_id}/pdf"
+                f"#page={item.evidence.pdf_page}"
+            ),
+        )
+        for item in registry.items()
+    ]
+    series = MetricQueryResponse(
+        metric="revenue_growth_decomposition",
+        requested_years=sorted(years),
+        missing_years=[],
+        points=points,
+        calculations=calculations,
+    )
+    return AskResponse(
+        request_id=request_id,
+        status="answered",
+        answer=(
+            f"{target_year}年营业收入增速为{growth.display}。"
+            + "；".join(statements)
+            + "。"
+        ),
+        refused=False,
+        route="metric_decomposition",
+        retrieval_mode="mysql",
+        model="deterministic",
+        claims=claims,
+        sources=sources,
         metric_series=series,
         latency_ms=int((time.perf_counter() - started) * 1000),
     )

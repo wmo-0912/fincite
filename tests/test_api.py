@@ -322,6 +322,72 @@ def test_ask_computes_growth_contribution_with_three_evidence_sources() -> None:
     assert len(data["claims"][-1]["evidence_ids"]) == 3
 
 
+def test_ask_decomposes_revenue_growth_across_products() -> None:
+    def row(
+        metric_key: str,
+        year: int,
+        value: str,
+        display: str,
+        raw: str,
+        page: int,
+    ) -> dict:
+        return {
+            "metric_key": metric_key,
+            "report_year": year,
+            "value_decimal": Decimal(value),
+            "unit": "CNY",
+            "display_value": display,
+            "raw_value": raw,
+            "raw_unit": "千元",
+            "document_id": f"000333-{year}-annual",
+            "pdf_page": page,
+            "chunk_id": f"{metric_key}-{year}",
+            "row_label": metric_key,
+            "column_label": str(year),
+            "chunk_text": f"{metric_key} {raw}",
+            "reported_page": str(page - 1),
+            "section": "管理层讨论与分析",
+            "bbox": [0, 0, 595, 842],
+        }
+
+    app.state.metric_rows = [
+        row("smart_home_revenue", 2024, "269532353000", "2695.32亿元", "269,532,353", 49),
+        row("smart_home_revenue", 2025, "299927239000", "2999.27亿元", "299,927,239", 49),
+        row(
+            "commercial_industrial_revenue",
+            2024,
+            "104496253000",
+            "1044.96亿元",
+            "104,496,253",
+            49,
+        ),
+        row(
+            "commercial_industrial_revenue",
+            2025,
+            "122752958000",
+            "1227.53亿元",
+            "122,752,958",
+            49,
+        ),
+        row("revenue", 2024, "407149600000", "4071.50亿元", "407,149,600", 9),
+        row("revenue", 2025, "456451731000", "4564.52亿元", "456,451,731", 9),
+    ]
+    response = client.post(
+        "/api/v1/ask",
+        json={"question": "2025年各业务对营业收入增长贡献分别是多少", "years": [2025]},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["route"] == "metric_decomposition"
+    assert [point["label"] for point in data["metric_series"]["points"]] == [
+        "智能家居业务收入",
+        "商业及工业解决方案收入",
+        "其他/未覆盖业务",
+    ]
+    assert len(data["sources"]) == 6
+    assert data["metric_series"]["calculations"][-1]["name"] == "residual"
+
+
 def test_ask_validates_general_claims_against_evidence() -> None:
     from fincite.api import app as app_module
 

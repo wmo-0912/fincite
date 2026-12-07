@@ -65,3 +65,12 @@ def test_revenue_component_contribution_intent_is_detected() -> None:
     )
     assert plan.metric_key == "smart_home_revenue"
     assert plan.calculation == "contribution"
+
+
+def test_multi_business_contribution_is_decomposition() -> None:
+    plan = parse_query(
+        "2025年各业务对营业收入增长贡献分别是多少",
+        explicit_years=None,
+        allowed_years=(2022, 2023, 2024, 2025),
+    )
+    assert plan.calculation == "decomposition"

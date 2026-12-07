@@ -9,6 +9,7 @@ type ChartPoint = {
   year: number;
   value: number;
   label: string;
+  axisLabel: string;
   evidenceId: string;
 };
 
@@ -78,12 +79,12 @@ export default function MetricChart({answer, onSelectSource}: Props) {
           const y = baseline - height;
           return (
             <g
-              key={point.year}
+              key={`${point.year}-${point.axisLabel}`}
               className="chart-bar"
               onClick={() => selectPoint(point.evidenceId)}
               tabIndex={0}
               role="button"
-              aria-label={`${point.year}年 ${point.label}`}
+              aria-label={`${point.axisLabel} ${point.label}`}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") {
                   selectPoint(point.evidenceId);
@@ -111,7 +112,7 @@ export default function MetricChart({answer, onSelectSource}: Props) {
                 textAnchor="middle"
                 className="chart-year-label"
               >
-                {point.year}
+                {point.axisLabel}
               </text>
             </g>
           );
@@ -144,6 +145,7 @@ function toChartPoint(point: {
   unit: string;
   display: string;
   evidence_id: string;
+  label: string | null;
 }): ChartPoint {
   const numeric = Number(point.value);
   if (!Number.isFinite(numeric)) {
@@ -151,6 +153,7 @@ function toChartPoint(point: {
       year: point.year,
       value: 0,
       label: point.display,
+      axisLabel: point.label ?? String(point.year),
       evidenceId: point.evidence_id,
     };
   }
@@ -160,6 +163,7 @@ function toChartPoint(point: {
       year: point.year,
       value: billions,
       label: `${billions.toLocaleString("zh-CN", {maximumFractionDigits: 2})}亿`,
+      axisLabel: point.label ?? String(point.year),
       evidenceId: point.evidence_id,
     };
   }
@@ -169,6 +173,7 @@ function toChartPoint(point: {
       year: point.year,
       value: percentage,
       label: `${percentage.toFixed(2)}%`,
+      axisLabel: point.label ?? String(point.year),
       evidenceId: point.evidence_id,
     };
   }
@@ -176,6 +181,7 @@ function toChartPoint(point: {
     year: point.year,
     value: numeric,
     label: point.display,
+    axisLabel: point.label ?? String(point.year),
     evidenceId: point.evidence_id,
   };
 }
@@ -189,6 +195,9 @@ function formatAxis(value: number): string {
 }
 
 function metricLabel(metric: string): string {
+  if (metric === "revenue_growth_decomposition") {
+    return "营业收入增长贡献分解";
+  }
   if (metric.endsWith("_contribution_to_revenue_growth")) {
     const component = metric.replace(/_contribution_to_revenue_growth$/, "");
     return `${metricLabel(component)}对营收增长贡献`;

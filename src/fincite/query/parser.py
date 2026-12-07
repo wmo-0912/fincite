@@ -122,7 +122,9 @@ def parse_query(
             break
     if any(term in question for term in EXPLANATION_TERMS):
         metric_key = None
-    if any(term in question for term in ("贡献", "拉动")):
+    if any(term in question for term in ("各业务", "业务分别", "分业务贡献")):
+        calculation = "decomposition"
+    elif any(term in question for term in ("贡献", "拉动")):
         calculation = "contribution"
     elif any(term in question for term in ("占比", "比例", "占营业收入")):
         calculation = "share"

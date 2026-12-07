@@ -50,6 +50,7 @@ export type MetricSeries = {
     section: string | null;
     source_label: string;
     snippet: string;
+    label: string | null;
   }>;
   calculations: Array<{
     name: string;
