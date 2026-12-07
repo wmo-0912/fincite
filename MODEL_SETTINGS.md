@@ -12,6 +12,12 @@
 When a platform does not expose a usable model list, switch either model field to
 “手动输入” and enter the exact model ID accepted by that platform.
 
+After saving a platform, the main question composer also shows an “回答模型”
+drop-down. It contains the configured primary/fallback models plus models
+returned by the platform and can be changed per question. The selected model is
+sent with the question; the configured fallback remains available if that model
+fails.
+
 The model-list and connection-test buttons use the values currently in the form,
 so it is not necessary to save the Key before testing. If the Key field is left
 empty, a previously saved configuration can still be tested, but changing its

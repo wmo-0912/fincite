@@ -1,8 +1,9 @@
 from dataclasses import replace
 
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 
-from fincite.api.app import app
+from fincite.api.app import _resolve_model_credential, app
 from fincite.config import get_settings
 from fincite.security.secrets import SecretCipher
 from fincite.storage.model_settings import ModelSettingRecord
@@ -149,3 +150,51 @@ def test_model_probe_does_not_send_saved_key_to_changed_url() -> None:
 
     assert response.status_code == 422
     assert "重新输入 API Key" in response.json()["detail"]
+
+
+def test_preferred_chat_model_overrides_primary_and_keeps_fallback() -> None:
+    cipher = SecretCipher("test-master-secret-long-enough")
+    session_id = "chat-model-session"
+    encrypted = cipher.encrypt(
+        "sk-saved-secret",
+        associated_data=session_id.encode("utf-8"),
+    )
+    store = FakeSettingsStore()
+    store.record = ModelSettingRecord(
+        owner_key=session_id,
+        provider="Saved Provider",
+        base_url="https://8.8.8.8/v1",
+        primary_model="saved-primary",
+        fallback_model="saved-fallback",
+        encrypted_api_key=encrypted.ciphertext,
+        key_nonce=encrypted.nonce,
+        key_fingerprint=encrypted.fingerprint,
+    )
+    app.state.settings = replace(get_settings(), qwen_api_key="")
+    app.state.model_settings_store = store
+    app.state.secret_cipher = cipher
+    request = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/v1/ask",
+            "headers": [
+                (
+                    b"cookie",
+                    f"fincite_session={session_id}".encode("ascii"),
+                )
+            ],
+            "app": app,
+        }
+    )
+    try:
+        credential = _resolve_model_credential(
+            request,
+            preferred_model="selected-chat-model",
+        )
+    finally:
+        app.state.model_settings_store = None
+        app.state.secret_cipher = None
+
+    assert credential.primary_model == "selected-chat-model"
+    assert credential.fallback_model == "saved-fallback"

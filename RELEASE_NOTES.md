@@ -1,5 +1,17 @@
 # Release Notes
 
+## v1.4.2-rc
+
+### Included
+
+- Added a model selector directly below the main question composer.
+- The selector combines the configured primary/fallback models with model IDs
+  discovered from the active OpenAI-compatible platform.
+- Each question can use a different available model without changing the saved
+  default configuration.
+- The selected model is sent through the SSE API and configured fallback logic
+  remains active.
+
 ## v1.4.1-rc
 
 ### Included

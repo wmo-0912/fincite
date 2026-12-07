@@ -16,6 +16,7 @@ import {
   getDocuments,
   getModelSettings,
   getReady,
+  listAvailableModels,
 } from "./api";
 
 const PdfEvidenceViewer = lazy(() => import("./PdfEvidenceViewer"));
@@ -61,8 +62,11 @@ export default function App() {
   const [activeRoundId, setActiveRoundId] = useState<string | null>(null);
   const [streamedText, setStreamedText] = useState("");
   const [modelSettings, setModelSettings] = useState<ModelSettings | null>(null);
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [selectedModel, setSelectedModel] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const autoAsked = useRef(false);
+  const modelFetchSequence = useRef(0);
   const answerAreaRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
@@ -88,6 +92,11 @@ export default function App() {
       requestAnimationFrame(() => scrollToLatest("auto"));
     }
   }, [rounds, loading, streamedText]);
+
+  useEffect(() => {
+    if (!modelSettings) return;
+    void refreshAvailableModels(modelSettings);
+  }, [modelSettings]);
 
   useEffect(() => {
     const linkedQuestion = new URLSearchParams(window.location.search).get("q");
@@ -124,6 +133,7 @@ export default function App() {
       const result = await askStream(
         trimmed,
         activeConversationId,
+        selectedModel,
         setStatus,
         (text) => setStreamedText((current) => current + text),
       );
@@ -213,6 +223,44 @@ export default function App() {
     const atBottom = distance < 100;
     stickToBottom.current = atBottom;
     setShowJumpToLatest(!atBottom);
+  }
+
+  async function refreshAvailableModels(settings: ModelSettings) {
+    const sequence = ++modelFetchSequence.current;
+    const configuredModels = uniqueModels(
+      settings.primary_model,
+      settings.fallback_model,
+    );
+    setAvailableModels(configuredModels);
+    setSelectedModel((current) =>
+      configuredModels.includes(current)
+        ? current
+        : settings.primary_model || configuredModels[0] || "",
+    );
+    if (!settings.configured) return;
+
+    try {
+      const discovered = await listAvailableModels({
+        base_url: "",
+        api_key: "",
+        primary_model: "",
+        fallback_model: "",
+      });
+      if (sequence !== modelFetchSequence.current) return;
+      const options = uniqueModels(
+        settings.primary_model,
+        settings.fallback_model,
+        ...discovered,
+      );
+      setAvailableModels(options);
+      setSelectedModel((current) =>
+        options.includes(current)
+          ? current
+          : settings.primary_model || options[0] || "",
+      );
+    } catch {
+      // Keep the configured primary/fallback choices when discovery is unavailable.
+    }
   }
 
   return (
@@ -422,7 +470,27 @@ export default function App() {
               rows={3}
             />
             <div className="composer-footer">
-              <span>回答仅基于 2022—2025 年年报，不构成投资建议</span>
+              <div className="composer-context">
+                <label className="composer-model-picker">
+                  <span>回答模型</span>
+                  <select
+                    value={selectedModel}
+                    disabled={!availableModels.length || loading}
+                    onChange={(event) => setSelectedModel(event.target.value)}
+                  >
+                    {availableModels.length ? (
+                      availableModels.map((model) => (
+                        <option key={model} value={model}>{model}</option>
+                      ))
+                    ) : (
+                      <option value="">请先配置模型</option>
+                    )}
+                  </select>
+                </label>
+                <span className="composer-note">
+                  回答仅基于 2022—2025 年年报，不构成投资建议
+                </span>
+              </div>
               <button type="submit" disabled={loading || !question.trim()}>
                 {loading ? "分析中" : "提问"}
               </button>
@@ -597,6 +665,10 @@ function routeLabel(answer: AskResponse): string {
   if (answer.route === "general") return "证据问答";
   if (answer.refused) return "拒答";
   return answer.route;
+}
+
+function uniqueModels(...values: string[]): string[] {
+  return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
 }
 
 function LoadingState({

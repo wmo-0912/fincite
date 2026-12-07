@@ -13,6 +13,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
+from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Literal
@@ -191,6 +192,7 @@ class AskRequest(BaseModel):
     years: list[int] | None = None
     top_k: int = Field(default=5, ge=1, le=10)
     conversation_id: str | None = None
+    model: str | None = Field(default=None, max_length=128)
 
 
 class AskClaim(BaseModel):
@@ -731,14 +733,24 @@ def _get_search_index(
     return hybrid
 
 
-def _get_model_gateway(request: Request) -> QwenGateway:
+def _get_model_gateway(
+    request: Request,
+    *,
+    preferred_model: str | None = None,
+) -> QwenGateway:
     override = getattr(request.app.state, "model_gateway", None)
     if override is not None and not isinstance(override, QwenGateway):
         return override
-    return QwenGateway(_resolve_model_credential(request))
+    return QwenGateway(
+        _resolve_model_credential(request, preferred_model=preferred_model)
+    )
 
 
-def _resolve_model_credential(request: Request) -> ModelCredential:
+def _resolve_model_credential(
+    request: Request,
+    *,
+    preferred_model: str | None = None,
+) -> ModelCredential:
     session_id = _session_id(request)
     current = getattr(request.app.state, "settings", settings)
     try:
@@ -751,7 +763,7 @@ def _resolve_model_credential(request: Request) -> ModelCredential:
             record.key_nonce,
             associated_data=session_id.encode("utf-8"),
         )
-        return ModelCredential(
+        credential = ModelCredential(
             base_url=record.base_url,
             api_key=api_key,
             primary_model=record.primary_model,
@@ -759,9 +771,32 @@ def _resolve_model_credential(request: Request) -> ModelCredential:
             timeout_seconds=current.qwen_timeout_seconds,
             max_output_tokens=current.qwen_max_output_tokens,
         )
+        return _with_preferred_model(credential, preferred_model)
     if current.qwen_api_key:
-        return ModelCredential.from_settings(current)
+        return _with_preferred_model(
+            ModelCredential.from_settings(current),
+            preferred_model,
+        )
     raise ModelNotConfigured("请先在模型设置中配置 API Key")
+
+
+def _with_preferred_model(
+    credential: ModelCredential,
+    preferred_model: str | None,
+) -> ModelCredential:
+    preferred = (preferred_model or "").strip()
+    if not preferred:
+        return credential
+    fallback = (
+        credential.primary_model
+        if credential.fallback_model == preferred
+        else credential.fallback_model
+    )
+    return replace(
+        credential,
+        primary_model=preferred,
+        fallback_model=fallback,
+    )
 
 
 def _stored_model_credential_or_422(request: Request) -> ModelCredential:
@@ -2219,7 +2254,10 @@ def _general_ask_response(
         )
 
     try:
-        gateway = _get_model_gateway(request)
+        gateway = _get_model_gateway(
+            request,
+            preferred_model=req.model,
+        )
     except ModelNotConfigured as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     user_prompt = build_evidence_prompt(req.question, evidence_items)

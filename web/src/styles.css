@@ -871,6 +871,48 @@ button {
   border-top: 1px solid #e1e6e0;
 }
 
+.composer-context {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+}
+
+.composer-model-picker {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.composer-model-picker select {
+  max-width: 220px;
+  border: 1px solid #c7d2c8;
+  border-radius: 6px;
+  background: #ffffff;
+  padding: 5px 25px 5px 8px;
+  color: #31513d;
+  font-size: 10px;
+  outline: none;
+}
+
+.composer-model-picker select:focus {
+  border-color: #6e9479;
+  box-shadow: 0 0 0 3px rgba(83, 128, 94, 0.12);
+}
+
+.composer-model-picker select:disabled {
+  background: #f0f4ef;
+  color: #8a958d;
+}
+
+.composer-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .composer-footer span {
   font-size: 9px;
   color: #79857c;
@@ -1167,6 +1209,28 @@ button {
 
   .claim-row > div {
     grid-column: 2;
+  }
+
+  .composer-footer {
+    align-items: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .composer-context {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+  }
+
+  .composer-model-picker select {
+    min-width: 0;
+    max-width: none;
+    flex: 1;
+  }
+
+  .composer-note {
+    white-space: normal;
   }
 }
 

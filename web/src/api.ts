@@ -250,6 +250,7 @@ async function responseError(response: Response): Promise<string> {
 export async function askStream(
   question: string,
   conversationId: string | null,
+  model: string,
   onStatus: (label: string) => void,
   onDelta: (text: string) => void,
 ): Promise<AskResponse> {
@@ -260,6 +261,7 @@ export async function askStream(
       question,
       top_k: 5,
       conversation_id: conversationId,
+      model: model || null,
     }),
   });
   if (!response.ok || !response.body) {
