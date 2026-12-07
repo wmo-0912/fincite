@@ -13,12 +13,14 @@
 - Qwen primary/fallback model gateway.
 - Structured claims, evidence validation and refusal.
 - React workspace, metric charts and PDF.js highlighting.
+- MySQL-backed conversation memory and history sidebar.
+- SSE heartbeat and incremental answer output.
 - Dockerfile and Docker Compose.
 - Automated metric, refusal and text evaluations.
 
 ### Validation
 
-- 61 automated tests.
+- 63 automated tests.
 - Ruff and TypeScript/Vite builds pass.
 - Local API readiness is `ready`.
 

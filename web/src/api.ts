@@ -30,7 +30,29 @@ export type AskResponse = {
   claims: AskClaim[];
   sources: AskSource[];
   metric_series: MetricSeries | null;
+  conversation_id: string | null;
   latency_ms: number;
+};
+
+export type ConversationSummary = {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ConversationMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  status: string;
+  request_id: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+};
+
+export type ConversationDetail = ConversationSummary & {
+  messages: ConversationMessage[];
 };
 
 export type MetricSeries = {
@@ -102,12 +124,18 @@ export async function getDocuments(): Promise<DocumentInfo[]> {
 
 export async function askStream(
   question: string,
+  conversationId: string | null,
   onStatus: (label: string) => void,
+  onDelta: (text: string) => void,
 ): Promise<AskResponse> {
   const response = await fetch("/api/v1/ask/stream", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({question, top_k: 5}),
+    body: JSON.stringify({
+      question,
+      top_k: 5,
+      conversation_id: conversationId,
+    }),
   });
   if (!response.ok || !response.body) {
     const detail = await response.text();
@@ -130,6 +158,9 @@ export async function askStream(
       if (parsed.event === "status") {
         const data = parsed.data as {label?: string};
         onStatus(data.label ?? "处理中");
+      } else if (parsed.event === "delta") {
+        const data = parsed.data as {text?: string};
+        if (data.text) onDelta(data.text);
       } else if (parsed.event === "done") {
         const data = parsed.data as {result: AskResponse};
         result = data.result;
@@ -144,6 +175,39 @@ export async function askStream(
     throw new Error("服务未返回完整问答结果");
   }
   return result;
+}
+
+export async function getConversations(): Promise<ConversationSummary[]> {
+  const response = await fetch("/api/v1/conversations");
+  if (!response.ok) throw new Error(`conversations failed: ${response.status}`);
+  return response.json();
+}
+
+export async function createConversation(
+  title = "新对话",
+): Promise<ConversationDetail> {
+  const response = await fetch("/api/v1/conversations", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({title}),
+  });
+  if (!response.ok) throw new Error(`create conversation failed: ${response.status}`);
+  return response.json();
+}
+
+export async function getConversation(
+  conversationId: string,
+): Promise<ConversationDetail> {
+  const response = await fetch(`/api/v1/conversations/${conversationId}`);
+  if (!response.ok) throw new Error(`get conversation failed: ${response.status}`);
+  return response.json();
+}
+
+export async function deleteConversation(conversationId: string): Promise<void> {
+  const response = await fetch(`/api/v1/conversations/${conversationId}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) throw new Error(`delete conversation failed: ${response.status}`);
 }
 
 function parseEvent(frame: string): StreamEvent | null {

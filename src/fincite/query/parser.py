@@ -52,7 +52,10 @@ METRIC_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "net_profit_deducted",
         ("扣非归母净利润", "扣非净利润", "扣除非经常性损益"),
     ),
-    ("net_profit_parent", ("归母净利润", "归属于上市公司股东的净利润")),
+    (
+        "net_profit_parent",
+        ("归母净利润", "归属于上市公司股东的净利润", "净利润"),
+    ),
     ("weighted_roe", ("加权平均净资产收益率", "净资产收益率", "ROE")),
     ("basic_eps", ("基本每股收益", "每股收益", "EPS")),
     ("revenue", ("营业总收入", "营业收入", "营收")),

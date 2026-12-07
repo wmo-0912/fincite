@@ -103,6 +103,7 @@ FinCite 是一个面向个人投研学习、课程展示和软件工程实习作
 | 指标分析 | 已完成 46 个指标及同比、地区、产品口径和分红证据 |
 | 问答生成 | 已完成千问平台双模型、claim 校验与拒答；已实测 qwen3.8-max |
 | 前端 | 已完成 React 问答、PDF.js 页码定位与高亮、跨年柱状图和来源联动 |
+| 会话记忆 | 已完成 MySQL 持久化、历史侧栏和追问上下文继承 |
 | 评测 | 已完成 80 条混合回归矩阵；独立人工黄金题仍需扩展 |
 | 部署与演示 | 待完成 |
 
@@ -139,6 +140,10 @@ cd ..
 - `POST /api/v1/metrics/calculate`
 - `GET /api/v1/documents`
 - `GET /api/v1/documents/{document_id}/pdf`
+- `POST /api/v1/conversations`
+- `GET /api/v1/conversations`
+- `GET /api/v1/conversations/{id}`
+- `DELETE /api/v1/conversations/{id}`
 
 持久化使用本机 MySQL `fincite` 数据库。原始 PDF、模型、pip 缓存和临时文件位于
 `D:\project\fincite`，不写入 C 盘用户缓存或仓库历史。
@@ -157,6 +162,10 @@ QWEN_FALLBACK_MODEL=deepseek-v4.1-flash
 
 PDF 证据查看器使用 PDF.js 按需加载：首屏不加载 PDF 引擎，只有打开引用时才加载
 Viewer 与 Worker。若文本层无法精确匹配，仍会展示正确页码、证据摘要和新窗口入口。
+
+SSE 问答会发送状态心跳和多个 `delta` 文本增量，最后发送经过证据校验的 `done`
+结果。会话和消息保存在 MySQL；例如先问“2025 年营业收入是多少”，再问
+“那净利润呢”，系统会继承 2025 年并切换为归母净利润。
 
 当前可复现评测结果见 [evals/BASELINE.md](evals/BASELINE.md)。指标种子集当前为
 页面 any-hit 30/30、数值匹配 30/30、引用合法性 35/35、拒答 5/5；该结果不覆盖

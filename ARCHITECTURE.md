@@ -83,6 +83,10 @@ JSON triggers one retry without `response_format`.
 - PDF.js is lazy-loaded only when an evidence page is opened.
 - PDF text-layer matching produces evidence-region highlights.
 - If text matching fails, the correct page and source excerpt remain available.
+- Conversation history is loaded from MySQL and short follow-ups inherit the
+  previous question's year and subject.
+- SSE emits heartbeat status events, answer `delta` events and a validated
+  `done` payload.
 
 ## Deployment
 

@@ -479,6 +479,7 @@ def test_ask_stream_emits_done_event_for_metric_route() -> None:
         body = b"".join(response.iter_bytes()).decode("utf-8")
     assert response.status_code == 200
     assert "event: status" in body
+    assert "event: delta" in body
     assert "event: done" in body
     assert "4564.52" in body
 

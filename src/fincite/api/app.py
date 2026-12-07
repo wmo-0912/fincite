@@ -8,13 +8,16 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import re
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -53,6 +56,7 @@ from fincite.retrieval.dense import DenseIndex, SentenceTransformerEmbedder
 from fincite.retrieval.hybrid import HybridIndex
 from fincite.retrieval.lexical import LexicalIndex, RetrievalError
 from fincite.retrieval.page_context import expand_adjacent_pages
+from fincite.storage.conversations import ConversationNotFound, ConversationStore
 from fincite.storage.mysql import DatabaseError, MySQLDatabase, ReportRepository
 
 settings = get_settings()
@@ -174,6 +178,7 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     years: list[int] | None = None
     top_k: int = Field(default=5, ge=1, le=10)
+    conversation_id: str | None = None
 
 
 class AskClaim(BaseModel):
@@ -208,7 +213,33 @@ class AskResponse(BaseModel):
     claims: list[AskClaim]
     sources: list[AskSource]
     metric_series: MetricQueryResponse | None = None
+    conversation_id: str | None = None
     latency_ms: int
+
+
+class ConversationCreate(BaseModel):
+    title: str = Field(default="新对话", max_length=200)
+
+
+class ConversationSummary(BaseModel):
+    id: str
+    title: str
+    created_at: str
+    updated_at: str
+
+
+class ConversationMessage(BaseModel):
+    id: str
+    role: str
+    content: str
+    status: str
+    request_id: str | None
+    metadata: dict
+    created_at: str
+
+
+class ConversationDetail(ConversationSummary):
+    messages: list[ConversationMessage]
 
 
 class DocumentInfo(BaseModel):
@@ -225,6 +256,96 @@ def health() -> HealthResponse:
     return HealthResponse(status="ok", version=__version__)
 
 
+@app.get("/api/v1/conversations", response_model=list[ConversationSummary])
+def list_conversations(request: Request) -> list[ConversationSummary]:
+    session_id = _session_id(request)
+    try:
+        rows = _get_conversation_store(request).list(session_id)
+    except DatabaseError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return [
+        ConversationSummary(
+            id=str(row["id"]),
+            title=str(row["title"]),
+            created_at=_iso_time(row["created_at"]),
+            updated_at=_iso_time(row["updated_at"]),
+        )
+        for row in rows
+    ]
+
+
+@app.post("/api/v1/conversations", response_model=ConversationDetail, status_code=201)
+def create_conversation(
+    payload: ConversationCreate,
+    request: Request,
+    response: Response,
+) -> ConversationDetail:
+    session_id = _session_id(request, response)
+    try:
+        row = _get_conversation_store(request).create(session_id, payload.title)
+    except DatabaseError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return _conversation_detail(row)
+
+
+@app.get(
+    "/api/v1/conversations/{conversation_id}",
+    response_model=ConversationDetail,
+)
+def get_conversation(conversation_id: str, request: Request) -> ConversationDetail:
+    session_id = _session_id(request)
+    try:
+        row = _get_conversation_store(request).get(
+            conversation_id,
+            session_id=session_id,
+        )
+    except ConversationNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except DatabaseError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return _conversation_detail(row)
+
+
+@app.delete("/api/v1/conversations/{conversation_id}")
+def delete_conversation(conversation_id: str, request: Request) -> dict[str, bool]:
+    session_id = _session_id(request)
+    try:
+        _get_conversation_store(request).delete(
+            conversation_id,
+            session_id=session_id,
+        )
+    except ConversationNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except DatabaseError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"deleted": True}
+
+
+def _iso_time(value) -> str:
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
+def _conversation_detail(row: dict) -> ConversationDetail:
+    return ConversationDetail(
+        id=str(row["id"]),
+        title=str(row["title"]),
+        created_at=_iso_time(row["created_at"]),
+        updated_at=_iso_time(row["updated_at"]),
+        messages=[
+            ConversationMessage(
+                id=str(message["id"]),
+                role=str(message["role"]),
+                content=str(message["content"]),
+                status=str(message["status"]),
+                request_id=message.get("request_id"),
+                metadata=message.get("metadata") or {},
+                created_at=_iso_time(message["created_at"]),
+            )
+            for message in row.get("messages", [])
+        ],
+    )
+
+
 def _get_repository(request: Request) -> ReportRepository:
     cached = getattr(request.app.state, "repository", None)
     if cached is None:
@@ -232,6 +353,31 @@ def _get_repository(request: Request) -> ReportRepository:
         cached = ReportRepository(MySQLDatabase(current))
         request.app.state.repository = cached
     return cached
+
+
+def _get_conversation_store(request: Request) -> ConversationStore:
+    cached = getattr(request.app.state, "conversation_store", None)
+    if cached is None:
+        current = getattr(request.app.state, "settings", settings)
+        cached = ConversationStore(MySQLDatabase(current))
+        request.app.state.conversation_store = cached
+    return cached
+
+
+def _session_id(request: Request, response: Response | None = None) -> str:
+    session_id = request.cookies.get("fincite_session")
+    if session_id:
+        return session_id
+    session_id = uuid.uuid4().hex
+    if response is not None:
+        response.set_cookie(
+            "fincite_session",
+            session_id,
+            max_age=30 * 24 * 60 * 60,
+            httponly=True,
+            samesite="lax",
+        )
+    return session_id
 
 
 def _get_index_manifest(request: Request) -> dict:
@@ -561,8 +707,7 @@ def query_metrics(req: MetricQueryRequest, request: Request) -> MetricQueryRespo
     )
 
 
-@app.post("/api/v1/ask", response_model=AskResponse)
-def ask(req: AskRequest, request: Request) -> AskResponse:
+def _route_ask(req: AskRequest, request: Request) -> AskResponse:
     started = time.perf_counter()
     request_id = uuid.uuid4().hex[:12]
     current = getattr(request.app.state, "settings", settings)
@@ -645,6 +790,61 @@ def ask(req: AskRequest, request: Request) -> AskResponse:
         started=started,
         years=plan.years,
     )
+
+
+@app.post("/api/v1/ask", response_model=AskResponse)
+def ask(req: AskRequest, request: Request) -> AskResponse:
+    route_req = req
+    history: list[dict] = []
+    if req.conversation_id:
+        session_id = _session_id(request)
+        try:
+            history = _get_conversation_store(request).recent_messages(
+                req.conversation_id,
+                session_id=session_id,
+            )
+        except ConversationNotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except DatabaseError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        contextual_question = _contextual_question(req.question, history)
+        if contextual_question != req.question:
+            route_req = req.model_copy(update={"question": contextual_question})
+
+    result = _route_ask(route_req, request)
+    if req.conversation_id:
+        result = result.model_copy(update={"conversation_id": req.conversation_id})
+        try:
+            _get_conversation_store(request).append_exchange(
+                req.conversation_id,
+                session_id=_session_id(request),
+                question=req.question,
+                result=result.model_dump(mode="json"),
+            )
+        except DatabaseError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return result
+
+
+def _contextual_question(question: str, history: list[dict]) -> str:
+    previous_user = next(
+        (
+            str(message["content"])
+            for message in reversed(history)
+            if message.get("role") == "user"
+        ),
+        None,
+    )
+    if not previous_user:
+        return question
+    looks_like_followup = (
+        len(question) <= 40
+        or bool(re.search(r"那|呢|其|这个|该|上述|刚才", question))
+    )
+    has_year = bool(re.search(r"20\d{2}", question))
+    if looks_like_followup and not has_year:
+        return f"上一问：{previous_user}\n当前追问：{question}"
+    return question
 
 
 def _share_ask_response(
@@ -1315,8 +1515,24 @@ def ask_stream(req: AskRequest, request: Request) -> StreamingResponse:
     def generate():
         yield event("status", {"stage": "accepted", "label": "正在识别问题与资料范围"})
         try:
-            result = ask(req, request)
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                future = executor.submit(ask, req, request)
+                while True:
+                    try:
+                        result = future.result(timeout=5)
+                        break
+                    except FutureTimeout:
+                        yield event(
+                            "status",
+                            {
+                                "stage": "generating",
+                                "label": "正在生成、计算并核对证据",
+                            },
+                        )
             yield event("status", {"stage": "validated", "label": "证据与引用校验完成"})
+            for chunk in _text_chunks(result.answer):
+                yield event("delta", {"text": chunk})
+                time.sleep(0.012)
             yield event("done", {"result": result.model_dump()})
         except HTTPException as exc:
             yield event(
@@ -1345,6 +1561,10 @@ def ask_stream(req: AskRequest, request: Request) -> StreamingResponse:
             "X-Accel-Buffering": "no",
         },
     )
+
+
+def _text_chunks(text: str, size: int = 18) -> list[str]:
+    return [text[index : index + size] for index in range(0, len(text), size)]
 
 
 def _metric_ask_response(

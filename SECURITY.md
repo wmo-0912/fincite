@@ -20,6 +20,7 @@
 - Use `RAG_API_TOKEN` and `RAG_RATE_LIMIT` before exposing the service publicly.
 - Restrict CORS to the deployed origin.
 - Keep model keys server-side.
+- Conversation access uses an HttpOnly anonymous session cookie.
 
 ## Citations
 

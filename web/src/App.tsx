@@ -2,9 +2,14 @@ import {lazy, Suspense, useEffect, useMemo, useRef, useState} from "react";
 import {
   type AskResponse,
   type AskSource,
+  type ConversationSummary,
   type DocumentInfo,
   type ReadyResponse,
   askStream,
+  createConversation,
+  deleteConversation,
+  getConversation,
+  getConversations,
   getDocuments,
   getReady,
 } from "./api";
@@ -39,13 +44,17 @@ export default function App() {
   const [ready, setReady] = useState<ReadyResponse | null>(null);
   const [documents, setDocuments] = useState<DocumentInfo[]>([]);
   const [selectedSource, setSelectedSource] = useState<AskSource | null>(null);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [streamedText, setStreamedText] = useState("");
   const autoAsked = useRef(false);
 
   useEffect(() => {
-    Promise.all([getReady(), getDocuments()])
-      .then(([readyData, documentData]) => {
+    Promise.all([getReady(), getDocuments(), getConversations()])
+      .then(([readyData, documentData, conversationData]) => {
         setReady(readyData);
         setDocuments(documentData);
+        setConversations(conversationData);
       })
       .catch((reason: Error) => setError(reason.message));
   }, []);
@@ -72,18 +81,74 @@ export default function App() {
     setError(null);
     setAnswer(null);
     setSelectedSource(null);
+    setStreamedText("");
     setStatus("正在提交问题");
     try {
-      const result = await askStream(trimmed, setStatus);
+      let activeConversationId = conversationId;
+      if (!activeConversationId) {
+        const created = await createConversation(trimmed.slice(0, 80));
+        activeConversationId = created.id;
+        setConversationId(created.id);
+      }
+      const result = await askStream(
+        trimmed,
+        activeConversationId,
+        setStatus,
+        (text) => setStreamedText((current) => current + text),
+      );
       setAnswer(result);
+      setConversationId(result.conversation_id ?? activeConversationId);
       setStatus(result.status === "refused" ? "证据不足，已拒答" : "证据校验完成");
       if (result.sources.length) setSelectedSource(result.sources[0]);
+      setConversations(await getConversations());
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
       setStatus("请求失败");
     } finally {
       setLoading(false);
+      setStreamedText("");
     }
+  }
+
+  function startNewConversation() {
+    setConversationId(null);
+    setAnswer(null);
+    setSelectedSource(null);
+    setStreamedText("");
+    setError(null);
+    setStatus("准备新对话");
+  }
+
+  async function openConversation(id: string) {
+    try {
+      const detail = await getConversation(id);
+      const lastUser = [...detail.messages]
+        .reverse()
+        .find((message) => message.role === "user");
+      const lastAssistant = [...detail.messages]
+        .reverse()
+        .find((message) => message.role === "assistant");
+      setConversationId(id);
+      setQuestion(lastUser?.content ?? detail.title);
+      const stored = lastAssistant?.metadata as unknown as AskResponse | undefined;
+      if (stored?.answer) {
+        setAnswer(stored);
+        setSelectedSource(stored.sources?.[0] ?? null);
+      } else {
+        setAnswer(null);
+        setSelectedSource(null);
+      }
+      setStatus(lastAssistant ? "已恢复历史对话" : "新对话");
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    }
+  }
+
+  async function removeConversation(id: string) {
+    await deleteConversation(id);
+    setConversations(await getConversations());
+    if (conversationId === id) startNewConversation();
   }
 
   return (
@@ -105,6 +170,38 @@ export default function App() {
 
       <section className="workspace">
         <aside className="library-panel">
+          <div className="panel-heading">
+            <span>历史对话</span>
+            <button className="new-conversation" onClick={startNewConversation}>
+              + 新建
+            </button>
+          </div>
+          <div className="history-list">
+            {conversations.slice(0, 6).map((conversation) => (
+              <div
+                key={conversation.id}
+                className={
+                  conversation.id === conversationId
+                    ? "history-item active"
+                    : "history-item"
+                }
+              >
+                <button onClick={() => void openConversation(conversation.id)}>
+                  {conversation.title}
+                </button>
+                <button
+                  className="history-delete"
+                  aria-label="删除对话"
+                  onClick={() => void removeConversation(conversation.id)}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+            {!conversations.length ? (
+              <p className="empty-copy">提问后会自动保存到 MySQL。</p>
+            ) : null}
+          </div>
           <div className="panel-heading">
             <span>资料库</span>
             <strong>{documents.length} 份年报</strong>
@@ -162,7 +259,9 @@ export default function App() {
           </div>
 
           <div className="answer-area">
-            {loading ? <LoadingState status={status} /> : null}
+            {loading ? (
+              <LoadingState status={status} streamedText={streamedText} />
+            ) : null}
             {error ? <div className="error-card">{error}</div> : null}
             {answer ? (
               <>
@@ -341,13 +440,20 @@ function routeLabel(answer: AskResponse): string {
   return answer.route;
 }
 
-function LoadingState({status}: {status: string}) {
+function LoadingState({
+  status,
+  streamedText,
+}: {
+  status: string;
+  streamedText: string;
+}) {
   return (
     <div className="loading-card">
       <span className="pulse" />
       <div>
         <strong>{status}</strong>
         <p>正在检查年报证据、模型输出和引用。</p>
+        {streamedText ? <p className="stream-preview">{streamedText}</p> : null}
       </div>
     </div>
   );
