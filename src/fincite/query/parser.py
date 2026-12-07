@@ -20,6 +20,14 @@ METRIC_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ("每10股派息", "每 10 股派息", "利润分配方案", "分红方案"),
     ),
     (
+        "domestic_revenue",
+        ("国内收入", "境内收入", "国内市场收入"),
+    ),
+    (
+        "overseas_revenue",
+        ("海外收入", "国外收入", "境外收入", "海外业务收入"),
+    ),
+    (
         "net_profit_deducted",
         ("扣非归母净利润", "扣非净利润", "扣除非经常性损益"),
     ),
@@ -39,6 +47,8 @@ METRIC_LABELS = {
     "basic_eps": "基本每股收益",
     "weighted_roe": "加权平均净资产收益率",
     "dividend_per_10_shares": "每10股派息",
+    "domestic_revenue": "国内收入",
+    "overseas_revenue": "海外收入",
 }
 
 OUT_OF_SCOPE_COMPANIES = (

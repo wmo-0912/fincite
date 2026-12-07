@@ -220,7 +220,7 @@ def extract_dividend_metric(
     if not match:
         raise MetricExtractionError("dividend per 10 shares not found")
     value = _decimal(match.group(1))
-    chunk = _source_chunk(page_chunks, "每10股")
+    chunk = _source_chunk_with_value(page_chunks, "每10股", match.group(1))
     return ExtractedMetric(
         metric_key="dividend_per_10_shares",
         report_year=report_year,
@@ -236,6 +236,53 @@ def extract_dividend_metric(
     )
 
 
+def extract_region_metrics(
+    *,
+    document_id: str,
+    report_year: int,
+    pdf_page: int,
+    page_text: str,
+    page_chunks: list[dict[str, Any]],
+) -> list[ExtractedMetric]:
+    compact = re.sub(r"\s+", "", page_text)
+    if "分地区" not in compact:
+        raise MetricExtractionError("not a revenue composition page")
+    normalized = re.sub(r"\s+", " ", page_text)
+    definitions = (
+        ("domestic_revenue", "国内收入", r"国内\s+([\d,]+)", "国内"),
+        (
+            "overseas_revenue",
+            "海外收入",
+            r"(?:国外|海外)\s+([\d,]+)",
+            "海外",
+        ),
+    )
+    metrics = []
+    for key, label, pattern, chunk_needle in definitions:
+        match = re.search(pattern, normalized)
+        if not match:
+            raise MetricExtractionError(f"missing region metric {key}")
+        raw = match.group(1)
+        value = _decimal(raw) * Decimal(1000)
+        chunk = _source_chunk_with_value(page_chunks, chunk_needle, raw)
+        metrics.append(
+            ExtractedMetric(
+                metric_key=key,
+                report_year=report_year,
+                value=value,
+                unit="CNY",
+                display_value=_display_cny(value),
+                raw_value=raw,
+                raw_unit="千元",
+                document_id=document_id,
+                pdf_page=pdf_page,
+                chunk_id=chunk["chunk_id"],
+                row_label=label,
+            )
+        )
+    return metrics
+
+
 def _source_chunk(chunks: list[dict[str, Any]], needle: str) -> dict[str, Any]:
     for chunk in chunks:
         if needle in re.sub(r"\s+", "", str(chunk["text"])):
@@ -243,6 +290,22 @@ def _source_chunk(chunks: list[dict[str, Any]], needle: str) -> dict[str, Any]:
     if chunks:
         return chunks[0]
     raise MetricExtractionError("primary metrics page has no chunk evidence")
+
+
+def _source_chunk_with_value(
+    chunks: list[dict[str, Any]],
+    needle: str,
+    raw_value: str,
+) -> dict[str, Any]:
+    compact_needle = re.sub(r"\s+", "", needle)
+    for chunk in chunks:
+        compact = re.sub(r"\s+", "", str(chunk["text"]))
+        if compact_needle in compact and raw_value in compact:
+            return chunk
+    for chunk in chunks:
+        if raw_value in str(chunk["text"]):
+            return chunk
+    return _source_chunk(chunks, needle)
 
 
 def _decimal(value: str) -> Decimal:

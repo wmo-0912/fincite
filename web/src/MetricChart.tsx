@@ -187,6 +187,8 @@ function metricLabel(metric: string): string {
     basic_eps: "基本每股收益",
     weighted_roe: "加权平均净资产收益率",
     dividend_per_10_shares: "每 10 股派息",
+    domestic_revenue: "国内收入",
+    overseas_revenue: "海外收入",
   };
   return labels[metric] ?? metric;
 }

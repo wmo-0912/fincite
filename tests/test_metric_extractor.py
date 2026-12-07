@@ -3,6 +3,7 @@ from decimal import Decimal
 from fincite.metrics.extractor import (
     extract_dividend_metric,
     extract_primary_metrics,
+    extract_region_metrics,
     extract_roe_metric,
 )
 
@@ -58,3 +59,26 @@ def test_extracts_dividend_per_ten_shares() -> None:
     )
     assert metric.value == Decimal("43")
     assert metric.display_value == "43元/10股"
+
+
+def test_extracts_domestic_and_overseas_revenue() -> None:
+    text = """
+    营业收入构成
+    分地区
+    国内 238,115,217 58.48%
+    海外 169,034,383 41.52%
+    """
+    metrics = extract_region_metrics(
+        document_id="000333-2024-annual",
+        report_year=2024,
+        pdf_page=49,
+        page_text=text,
+        page_chunks=[
+            {"chunk_id": "p49c1", "text": "海外业务介绍，不含收入表"},
+            {"chunk_id": "p49c2", "text": text},
+        ],
+    )
+    by_key = {metric.metric_key: metric for metric in metrics}
+    assert by_key["domestic_revenue"].value == Decimal("238115217000")
+    assert by_key["overseas_revenue"].display_value == "1690.34亿元"
+    assert by_key["overseas_revenue"].chunk_id == "p49c2"

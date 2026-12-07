@@ -9,6 +9,7 @@
 | `gold/metrics-v1.jsonl` | 30 | 6 个核心指标 × 4 个单年，加 6 个跨年题，由 MySQL 已抽取指标与页码生成 |
 | `gold/refusal-v1.jsonl` | 5 | 语料外公司和未收录年份的确定性规则题 |
 | `gold/text-v1.jsonl` | 4 | 研发、现金流原因、分产品收入和分红，已从 PDF 抽查 |
+| `gold/regional-v1.jsonl` | 10 | 国内外收入四个年度及两条跨年比较 |
 | `gold/mixed-v1.jsonl` | 80 | 由上述题集和同义改写组成的回归矩阵 |
 
 这些题用于验证路由、MySQL 指标、页码出处和拒答，不覆盖复杂跨页解释、
@@ -43,4 +44,5 @@
 - 当前 4 题双模型对照见 `TEXT_MODEL_COMPARISON.md`，样本不足以证明整体性能差异。
 - `mixed-v1` 的 80 条不是 80 个独立事实，详见 `MIXED_SET.md`。
 - 最新 80 条 `deepseek-v4.1-flash` 回归结果见 `MIXED_RESULT.md`。
+- 国内外收入 10 题评测结果见 `REGIONAL_RESULT.md`。
 - 不能把当前种子集成绩写成完整 RAG 准确率。
