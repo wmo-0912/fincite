@@ -1,5 +1,19 @@
 # Release Notes
 
+## v1.4.3-rc
+
+### Included
+
+- Reworked the README around a complete fresh-clone quick start.
+- Added verified Windows setup commands for MySQL, Python, Node.js, report
+  ingestion, index building and local startup.
+- Added a tracked public Midea report manifest so downloaded PDFs and generated
+  artifacts remain out of Git while the data pipeline stays reproducible.
+- Documented model configuration, per-question model selection, development
+  mode, Docker prerequisites and common troubleshooting steps.
+- Removed broken local-only documentation links and corrected the persistence
+  description from SQLite to MySQL.
+
 ## v1.4.2-rc
 
 ### Included

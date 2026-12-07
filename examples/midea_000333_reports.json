@@ -1,0 +1,62 @@
+{
+  "company": {
+    "code": "000333",
+    "name": "美的集团",
+    "exchange": "SZSE"
+  },
+  "dataset_version": "midea-annual-v1",
+  "reports": [
+    {
+      "report_year": 2022,
+      "title": "美的集团:2022年年度报告",
+      "source_name": "Eastmoney public announcement attachment mirror",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202304281586090602_1.pdf?1682716176000.pdf",
+      "disclosure_id": "AN202304281586090602",
+      "retrieved_at": "2026-12-06T00:00:00+08:00",
+      "file_name": "midea_000333_2022_annual.pdf",
+      "is_full_report": true,
+      "source_note": "Public announcement attachment mirror; canonical CNINFO static URL pending verification.",
+      "expected_page_count": 277,
+      "expected_sha256": "444a83cb76f66242b15c2a83796312b0aa618dc90e280702a0b93fa7aac80688"
+    },
+    {
+      "report_year": 2023,
+      "title": "美的集团:2023年年度报告",
+      "source_name": "Eastmoney public announcement attachment mirror",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202403271628325618_1.pdf?1711572514000.pdf",
+      "disclosure_id": "AN202403271628325618",
+      "retrieved_at": "2026-12-06T00:00:00+08:00",
+      "file_name": "midea_000333_2023_annual.pdf",
+      "is_full_report": true,
+      "source_note": "Public announcement attachment mirror; canonical CNINFO static URL pending verification.",
+      "expected_page_count": 291,
+      "expected_sha256": "22f4915d91ada74a37eab8d074aef4c15420f3b1a8b5f5bd5777c00f97d58b86"
+    },
+    {
+      "report_year": 2024,
+      "title": "美的集团:2024年年度报告",
+      "source_name": "Eastmoney public announcement attachment mirror",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202503281648793874_1.pdf?1743202030000.pdf",
+      "disclosure_id": "AN202503281648793874",
+      "retrieved_at": "2026-12-06T00:00:00+08:00",
+      "file_name": "midea_000333_2024_annual.pdf",
+      "is_full_report": true,
+      "source_note": "Public announcement attachment mirror; canonical CNINFO static URL pending verification.",
+      "expected_page_count": 295,
+      "expected_sha256": "b17a9b9b84bca1d2a4e4a3cadc5dd5ba5c85e3f1fd2d758acd3315b5b040ecd9"
+    },
+    {
+      "report_year": 2025,
+      "title": "美的集团:2025年年度报告",
+      "source_name": "Eastmoney public announcement attachment mirror",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202603311820893096_1.pdf?1774948031000.pdf",
+      "disclosure_id": "AN202603311820893096",
+      "retrieved_at": "2026-12-06T00:00:00+08:00",
+      "file_name": "midea_000333_2025_annual.pdf",
+      "is_full_report": true,
+      "source_note": "Public announcement attachment mirror; canonical CNINFO static URL pending verification.",
+      "expected_page_count": 276,
+      "expected_sha256": "16f95f70527db59dcf2736f276a9479cf7ee917e5f71e4f6cbbe83acbad9f4b6"
+    }
+  ]
+}

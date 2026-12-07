@@ -14,6 +14,172 @@ FinCite 是一个面向个人投研学习、课程展示和软件工程实习作
 
 > 本项目只用于技术学习与研究辅助，不构成投资建议。年报解释以公司正式披露文件为准。
 
+## 快速开始
+
+下面是从全新克隆到打开网页的完整路径。首次安装需要下载 Python 依赖、年报 PDF
+和 BGE 模型，建议预留至少 3 GB 磁盘空间。
+
+### 1. 环境要求
+
+| 工具 | 版本 |
+| --- | --- |
+| Python | 3.12+ |
+| Node.js | 22+，推荐 24 |
+| MySQL | 8.0+ |
+| Git | 最新稳定版 |
+
+Windows PowerShell 用户可先执行：
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+
+从 GitHub 页面点击 `Code`，复制仓库地址，然后克隆并进入目录：
+
+```powershell
+git clone <YOUR_REPOSITORY_URL>
+cd fincite
+```
+
+如果 C 盘空间紧张，请先把仓库放在 D 盘，并在后续命令中继续使用该目录。
+
+### 2. 创建配置
+
+```powershell
+Copy-Item .env.example .env
+```
+
+编辑 `.env`，至少确认以下配置：
+
+```dotenv
+MYSQL_HOST=127.0.0.1
+MYSQL_PORT=3306
+MYSQL_USER=root
+MYSQL_PASSWORD=你的MySQL密码
+MYSQL_DATABASE=fincite
+
+DATA_DIR=./data
+MODEL_DIR=./cache/models
+MODEL_SETTINGS_ENCRYPTION_KEY=请替换为至少16位的随机字符串
+```
+
+`.env` 已被 Git 忽略。不要把 API Key、MySQL 密码或加密主密钥提交到 GitHub。
+
+### 3. 创建 MySQL 数据库
+
+先创建数据库：
+
+```powershell
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS fincite CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
+```
+
+使用 MySQL Workbench 的用户也可以先手动创建 `fincite` 数据库。
+
+### 4. 安装项目
+
+如果希望把 pip 和 npm 缓存放到 D 盘，先执行：
+
+```powershell
+$env:PIP_CACHE_DIR="D:\fincite-cache\pip"
+npm config set cache "D:\fincite-cache\npm"
+```
+
+然后创建虚拟环境并安装依赖：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -U pip
+.\.venv\Scripts\python.exe -m pip install -e ".[data,rag,dev]"
+npm ci --prefix web
+```
+
+### 5. 下载并导入四份年报
+
+年报 PDF、解析结果和向量不会进入 Git。项目提供了一个经过校验的公开 manifest：
+
+```powershell
+.\.venv\Scripts\python.exe scripts\init_db.py
+New-Item -ItemType Directory -Force data\manifests | Out-Null
+Copy-Item examples\midea_000333_reports.json data\manifests\midea_000333_reports.json
+
+.\.venv\Scripts\python.exe scripts\fetch_reports.py --manifest data\manifests\midea_000333_reports.json
+.\.venv\Scripts\python.exe scripts\ingest_reports.py --manifest data\manifests\midea_000333_reports.json
+.\.venv\Scripts\python.exe scripts\import_to_mysql.py --manifest data\manifests\midea_000333_reports.json
+.\.venv\Scripts\python.exe scripts\build_metrics.py
+```
+
+下载后会得到 4 份 PDF、1,139 个页面和 3,186 个页内 chunk。脚本会校验文件哈希和
+页数，避免把损坏或不完整的年报写入资料库。
+
+### 6. 构建 BGE 向量库
+
+```powershell
+.\.venv\Scripts\python.exe scripts\download_embedding_model.py
+.\.venv\Scripts\python.exe scripts\build_dense_index.py
+```
+
+模型会保存到 `.env` 中 `MODEL_DIR` 指定的位置。首次运行下载量较大；如果暂时不需要
+向量检索，可跳过这一步，系统仍可使用 BM25 检索，但状态会显示为 `DEGRADED`。
+
+### 7. 构建并启动网页
+
+```powershell
+npm run build --prefix web
+.\.venv\Scripts\python.exe -m uvicorn fincite.api.app:app --host 127.0.0.1 --port 8000
+```
+
+浏览器打开 <http://127.0.0.1:8000>。
+
+### 8. 配置回答模型
+
+1. 点击页面右上角“模型设置”。
+2. 填写任意 OpenAI 兼容平台名称、Base URL 和 API Key。
+3. 点击“读取模型列表”。
+4. 选择主模型和备用模型，点击“加密保存”。
+5. 在提问框下方的“回答模型”下拉框中按问题切换模型。
+
+API Key 由当前浏览器会话使用 AES-GCM 加密后写入 MySQL，网页不会读取已保存的
+明文 Key。没有配置 Key 时，财务指标、同比、占比、贡献分解和营收预测仍可使用；
+开放式问答会弹出模型设置窗口。
+
+### Linux / macOS 命令差异
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+cp .env.example .env
+python -m pip install -e ".[data,rag,dev]"
+```
+
+后续将 `.\.venv\Scripts\python.exe` 替换为 `python`，并将 Windows 风格的反斜杠
+路径替换为 `/` 即可。
+
+## 功能
+
+- 单年事实问答：返回答案、原文片段、PDF 页码和证据 ID。
+- 跨年指标分析：营业收入、净利润、研发、现金流、海外收入和分红等。
+- 确定性计算：同比、占比、增长贡献和多业务贡献分解。
+- 混合检索：BM25 + BGE 向量检索，按页面上下文扩展候选证据。
+- 证据约束生成：模型只能基于本次检索返回的证据组织答案。
+- 预测与事实分离：2026 年营收页面明确标记“预测值”，不冒充年报数据。
+- 多轮会话：MySQL 持久化历史、完整恢复对话和追问上下文。
+- 模型自由配置：支持任意 OpenAI 兼容平台、模型列表发现和按题选择。
+- 原文核对：PDF.js 页码定位、文本区域高亮和证据联动。
+- 流式输出：SSE 心跳、增量文本和可调整的流式速度。
+
+## 可以问什么
+
+```text
+2025 年营业收入是多少？
+比较 2022—2025 年营业收入和同比变化。
+2024 年年报如何描述研发投入的变化？
+海外收入占营业收入的比重是多少？
+帮我预测 2026 年营业收入。
+```
+
+系统会把“年报事实”和“模型预测”分开显示。资料库未收录年份、公司或指标时，系统会
+拒答，不会让生成模型自行补数。
+
 ## 项目基线
 
 本项目以 [TheSKY-3/maotai-annual-report-rag](https://github.com/TheSKY-3/maotai-annual-report-rag) 为工程参考，参考快照为 `6b90cb1c2ccba827ba4c83a2b9f96afc61d28087`。保留其“页内切块、混合检索、页级出处、拒答、评测、API 与 React 前端”的成熟思路，但重新定义美的集团的语料、指标、问题集、数据契约和验收标准。
@@ -37,43 +203,19 @@ FinCite 是一个面向个人投研学习、课程展示和软件工程实习作
 | 引用粒度 | 页面 + 原文/表格区域 |
 | 计算方式 | Python `Decimal` 确定性计算 |
 | 检索 | BGE 向量 + BM25 混合检索 |
-| 存储 | 文件索引 + SQLite（会话、指标与评测元数据） |
+| 存储 | MySQL 8：页面、chunk、指标、向量、会话和模型配置 |
 
 ## 文档导航
 
 | 文档 | 内容 |
 | --- | --- |
-| [docs/README.md](docs/README.md) | 文档总索引、阅读顺序和文档状态 |
-| [docs/00-project-charter.md](docs/00-project-charter.md) | 项目使命、边界、角色和成功标准 |
-| [docs/01-product-requirements.md](docs/01-product-requirements.md) | 用户故事、功能需求和非功能需求 |
-| [docs/02-scope-and-acceptance.md](docs/02-scope-and-acceptance.md) | MVP 范围、验收标准和 Definition of Done |
-| [docs/03-system-architecture.md](docs/03-system-architecture.md) | 离线入库与在线问答架构 |
-| [docs/04-data-and-ingestion.md](docs/04-data-and-ingestion.md) | 年报获取、解析、切块和质量门禁 |
-| [docs/05-rag-and-answer-design.md](docs/05-rag-and-answer-design.md) | 检索、重排、结构化答案、引用、计算和拒答 |
-| [docs/06-api-contract.md](docs/06-api-contract.md) | REST、SSE、请求响应和错误码 |
-| [docs/07-data-model-and-schema.md](docs/07-data-model-and-schema.md) | 文档、页面、证据、指标、会话和评测数据模型 |
-| [docs/08-frontend-ux.md](docs/08-frontend-ux.md) | 页面结构、交互和状态设计 |
-| [docs/09-evaluation.md](docs/09-evaluation.md) | 黄金集、指标、实验与发布门槛 |
-| [docs/10-testing-and-quality.md](docs/10-testing-and-quality.md) | 测试分层、关键用例和 CI |
-| [docs/11-security-and-observability.md](docs/11-security-and-observability.md) | 安全、日志、指标和成本治理 |
-| [docs/12-deployment-and-operations.md](docs/12-deployment-and-operations.md) | 本地、演示和线上部署 |
-| [docs/13-delivery-plan.md](docs/13-delivery-plan.md) | 四周交付计划与里程碑 |
-| [docs/14-demo-and-interview.md](docs/14-demo-and-interview.md) | 演示脚本、面试讲法和简历表达 |
-| [docs/15-risk-register.md](docs/15-risk-register.md) | 风险登记、触发条件与缓解措施 |
-| [docs/16-repository-and-conventions.md](docs/16-repository-and-conventions.md) | 目录、分支、提交、评审和数据规范 |
-| [docs/17-backlog.md](docs/17-backlog.md) | P0/P1/P2 需求池和扩展方向 |
-| [docs/18-glossary-and-sources.md](docs/18-glossary-and-sources.md) | 财务与 RAG 术语、官方资料渠道 |
-| [docs/adr](docs/adr/README.md) | 关键架构决策记录 |
-| [docs/templates](docs/templates/README.md) | Manifest、评测题、实验、周报和发布模板 |
-
-公开仓库中可直接阅读的文档：
-
-- [系统架构](ARCHITECTURE.md)
-- [评测汇总](EVALUATION.md)
-- [安全说明](SECURITY.md)
-- [发布说明](RELEASE_NOTES.md)
-- [收入预测说明](FORECAST.md)
-- [网页模型设置](MODEL_SETTINGS.md)
+| [系统架构](ARCHITECTURE.md) | 数据流、检索、生成和持久化设计 |
+| [模型设置](MODEL_SETTINGS.md) | 自定义平台、模型列表和加密存储 |
+| [收入预测](FORECAST.md) | 预测口径、状态隔离和使用边界 |
+| [评测汇总](EVALUATION.md) | 检索、引用、拒答和回归指标 |
+| [评测用例](evals/README.md) | 黄金集、运行方式和结果快照 |
+| [安全说明](SECURITY.md) | 密钥、会话、SSRF 和部署边界 |
+| [发布记录](RELEASE_NOTES.md) | 各候选版本的功能和已知限制 |
 
 ## MVP 完成标准
 
@@ -89,14 +231,26 @@ FinCite 是一个面向个人投研学习、课程展示和软件工程实习作
 - 全新环境可通过文档中的命令启动。
 - 核心不变量具备自动化测试，CI 不依赖付费模型即可运行。
 
-具体量化门槛见 [docs/02-scope-and-acceptance.md](docs/02-scope-and-acceptance.md) 和 [docs/09-evaluation.md](docs/09-evaluation.md)。
+当前可复现结果和评测边界见 [EVALUATION.md](EVALUATION.md)。
+
+## 项目结构
+
+```text
+src/fincite/          FastAPI、检索、证据校验、计算、预测和 MySQL 持久化
+web/                  React 前端、PDF.js 阅读器和模型设置
+database/schema.sql   MySQL 8 数据表和索引
+scripts/              下载、解析、导入、建索引、评测和质量检查
+tests/                自动化回归测试
+evals/                黄金集、评测说明和可复现结果
+examples/             公开年报 manifest 示例
+```
 
 ## 当前状态
 
 | 阶段 | 状态 |
 | --- | --- |
 | 项目定位与文档 | 已完成 |
-| 年报 manifest | 待填写并核验官方来源 |
+| 年报 manifest | 已提供可执行示例；官方静态链接仍待最终核验 |
 | 领域骨架 | 已完成：页内切块、证据注册、引用校验、Decimal 计算 |
 | API 基线 | 已完成：健康检查、就绪检查、指标计算 |
 | 数据管线 | 已完成首版：4 份年报、1,139 页、3,186 个页内 chunk |
@@ -111,24 +265,24 @@ FinCite 是一个面向个人投研学习、课程展示和软件工程实习作
 
 文档中的指标是工程目标，不代表系统已经取得该成绩。所有最终简历数字必须来自实际运行结果。
 
-## 本地开发
+## 开发者模式
 
-开发文档保存在本机 `docs/`，根据仓库策略不进入 Git。运行环境：
+如果已经完成快速开始中的数据导入，可以同时启动 API 和 Vite 开发服务器：
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-.\.venv\Scripts\python.exe scripts\init_db.py
-.\.venv\Scripts\python.exe scripts\import_to_mysql.py --manifest data\manifests\midea_000333_reports.json
-.\.venv\Scripts\python.exe scripts\download_embedding_model.py
-.\.venv\Scripts\python.exe scripts\build_dense_index.py
-.\.venv\Scripts\python.exe scripts\build_metrics.py
-.\.venv\Scripts\python.exe -m pytest
-cd web
-npm ci
-npm run build
-cd ..
-.\.venv\Scripts\python.exe -m uvicorn fincite.api.app:app --reload
+# 终端 1
+.\.venv\Scripts\python.exe -m uvicorn fincite.api.app:app --reload --port 8000
+
+# 终端 2
+npm run dev --prefix web
+```
+
+打开 <http://127.0.0.1:5173>。Vite 会把 `/api` 和 `/health` 代理到 8000 端口。
+
+提交前运行完整检查：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/checkpoint.ps1 -Message "feat: describe change"
 ```
 
 当前可访问：
@@ -152,8 +306,9 @@ cd ..
 - `GET /api/v1/conversations/{id}`
 - `DELETE /api/v1/conversations/{id}`
 
-持久化使用本机 MySQL `fincite` 数据库。原始 PDF、模型、pip 缓存和临时文件位于
-`D:\project\fincite`，不写入 C 盘用户缓存或仓库历史。
+持久化统一使用 MySQL `fincite` 数据库，不使用 SQLite。原始 PDF、模型和生成索引默认
+位于仓库的 `data/`、`cache/` 和 `tmp/` 目录，均被 Git 忽略。C 盘空间有限时，可通过
+`DATA_DIR`、`MODEL_DIR` 和缓存环境变量把它们迁移到 D 盘。
 
 生成模型使用 OpenAI 兼容接口。服务端可通过 `.env` 配置默认平台：
 
@@ -204,45 +359,40 @@ SSE 问答会发送状态心跳和多个 `delta` 文本增量，最后发送经�
 [evals/TEXT_MODEL_COMPARISON.md](evals/TEXT_MODEL_COMPARISON.md)：
 两个模型均为关键值 4/4、引用合法 4/4，`deepseek-v4.1-flash` 平均延迟明显更低。
 原始检索候选本身为页面 all-gold 4/4；回答引用页 all-gold 为 3/4，差异来自模型
-未引用第二个候选页，详见 [检索对照](D:\project\fincite\evals\RETRIEVAL_ADJACENT.md)。
+未引用第二个候选页，详见 [检索对照](evals/RETRIEVAL_ADJACENT.md)。
 
 80 条混合回归使用 `deepseek-v4.1-flash` 达到：可答题 68/68、引用合法 80/80、
 拒答 12/12，平均延迟 470.07 ms。该矩阵含同义与跨年问法，不是 80 个独立事实，
-详见 [回归结果](D:\project\fincite\evals\MIXED_RESULT.md)。
+详见 [回归结果](evals/MIXED_RESULT.md)。
 
 新增国内外收入 10 题跨年评测，页面召回、数值和引用均为 10/10，详见
-[地区指标结果](D:\project\fincite\evals\REGIONAL_RESULT.md)。
+[地区指标结果](evals/REGIONAL_RESULT.md)。
 
 新旧产品口径分别建模并通过 15/15 评测，详见
-[产品指标结果](D:\project\fincite\evals\PRODUCT_RESULT.md)。
+[产品指标结果](evals/PRODUCT_RESULT.md)。
 
 分项收入占营业收入比例支持分子、分母双证据计算，6/6 评测通过，详见
-[占比计算结果](D:\project\fincite\evals\SHARE_RESULT.md)。
+[占比计算结果](evals/SHARE_RESULT.md)。
 
 支持计算分项收入对总营收增长的贡献百分点，使用本期分项、上期分项和上期总营收
 三点证据，11/11 评测通过，详见
-[增长贡献结果](D:\project\fincite\evals\CONTRIBUTION_RESULT.md)。
+[增长贡献结果](evals/CONTRIBUTION_RESULT.md)。
 
 支持多业务贡献分解和未覆盖业务残差对账，2023/2025 两组口径均通过，详见
-[贡献分解结果](D:\project\fincite\evals\DECOMPOSITION_RESULT.md)。
+[贡献分解结果](evals/DECOMPOSITION_RESULT.md)。
 
 另建立 55 条去重事实集，其中 46 个独立年度指标事实和 5 个拒答边界已完成
 确定性评测，页面、数值和引用均全部通过，详见
-[独立事实结果](D:\project\fincite\evals\INDEPENDENT_RESULT.md)。
+[独立事实结果](evals/INDEPENDENT_RESULT.md)。
 
 新增 11 道独立文本披露题，使用 `deepseek-v4.1-flash` 达到页面、关键值和
 引用全部 11/11，详见
-[独立文本事实结果](D:\project\fincite\evals\TEXT_INDEPENDENT_RESULT.md)。
-
-每轮开发结束可运行：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/checkpoint.ps1 -Message "feat: describe change"
-```
+[独立文本事实结果](evals/TEXT_INDEPENDENT_RESULT.md)。
 
 ## Docker 运行
 
-容器只承载 FinCite API 和前端，继续连接宿主机 MySQL。PDF、模型和缓存从 D 盘挂载：
+先完成数据库初始化和年报数据导入。容器只承载 FinCite API 和前端，继续连接宿主机
+MySQL，并挂载仓库中的 `data/` 与 `cache/models/`：
 
 ```powershell
 docker compose config
@@ -252,4 +402,47 @@ docker compose up --build
 打开 `http://localhost:8000`。`docker-compose.yml` 通过
 `DOCKER_MYSQL_HOST=host.docker.internal` 连接宿主机 MySQL，数据库仍为 `fincite`。
 
-API Key、MySQL 密码和本地模型目录仍由被忽略的 `.env` 提供。
+API Key、MySQL 密码和本地模型目录仍由被忽略的 `.env` 提供。如果你把
+`DATA_DIR` 或 `MODEL_DIR` 移到了 D 盘，需要同步修改 `docker-compose.yml` 的 volumes。
+
+## 常见问题
+
+### 页面显示 `DEGRADED` 或资料库为 0 份
+
+通常是数据尚未导入。按“快速开始”执行 `init_db.py`、年报下载、解析、MySQL 导入和
+指标构建。访问 `GET /api/v1/ready` 可查看缺少的年份和索引状态。
+
+### 出现 `Unknown database 'fincite'`
+
+先创建 `fincite` 数据库，再执行 `scripts/init_db.py`。数据库名必须与 `.env` 中
+`MYSQL_DATABASE` 一致。
+
+### “读取模型列表”提示未配置 API Key
+
+在模型设置表单中填写 API Key 后再读取。该按钮会直接使用表单里的 Base URL 和 Key，
+不需要先保存；修改 Base URL 后也必须重新输入 Key。
+
+### “回答模型”下拉框不可用
+
+先完成模型设置并加密保存。平台模型列表读取失败时，下拉框仍会保留配置中的主模型和
+备用模型。
+
+### C 盘空间不足
+
+把仓库、虚拟环境、`data/`、`cache/` 和 pip/npm 缓存放到 D 盘。已经安装好后，可修改
+`.env` 的 `DATA_DIR`、`MODEL_DIR`，并把现有目录迁移到对应位置。
+
+### 不想下载 BGE 向量模型
+
+可以跳过 `download_embedding_model.py` 和 `build_dense_index.py`。系统会退回 BM25
+检索，功能仍可使用，但召回效果和就绪状态会下降。
+
+### 端口 8000 已被占用
+
+改用其他端口，例如：
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn fincite.api.app:app --port 8001
+```
+
+如果修改端口，请同步调整 `.env` 中的 `APP_BASE_URL`。
