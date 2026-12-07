@@ -74,3 +74,13 @@ def test_multi_business_contribution_is_decomposition() -> None:
         allowed_years=(2022, 2023, 2024, 2025),
     )
     assert plan.calculation == "decomposition"
+
+
+def test_obm_disclosure_is_not_routed_to_metric_query() -> None:
+    plan = parse_query(
+        "2025年美的海外OBM业务收入达到智能家居业务海外收入的多少？",
+        explicit_years=None,
+        allowed_years=(2022, 2023, 2024, 2025),
+    )
+    assert plan.metric_key is None
+    assert plan.calculation is None

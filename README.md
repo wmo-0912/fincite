@@ -185,6 +185,10 @@ Viewer 与 Worker。若文本层无法精确匹配，仍会展示正确页码、
 确定性评测，页面、数值和引用均全部通过，详见
 [独立事实结果](D:\project\fincite\evals\INDEPENDENT_RESULT.md)。
 
+新增 11 道独立文本披露题，使用 `deepseek-v4.1-flash` 达到页面、关键值和
+引用全部 11/11，详见
+[独立文本事实结果](D:\project\fincite\evals\TEXT_INDEPENDENT_RESULT.md)。
+
 每轮开发结束可运行：
 
 ```powershell

@@ -1565,6 +1565,7 @@ def _claim_drafts(payload: dict) -> list[ClaimDraft]:
             value
             for raw in item.get("numbers", [])
             for value in extract_numbers(str(raw))
+            if not Decimal(1900) <= value <= Decimal(2100)
         )
         drafts.append(
             ClaimDraft(
