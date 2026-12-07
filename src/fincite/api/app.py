@@ -52,6 +52,7 @@ from fincite.forecasting.revenue import (
 )
 from fincite.generation.client import (
     ModelCallError,
+    ModelCredential,
     ModelNotConfigured,
     QwenGateway,
 )
@@ -61,7 +62,9 @@ from fincite.retrieval.dense import DenseIndex, SentenceTransformerEmbedder
 from fincite.retrieval.hybrid import HybridIndex
 from fincite.retrieval.lexical import LexicalIndex, RetrievalError
 from fincite.retrieval.page_context import expand_adjacent_pages
+from fincite.security.secrets import SecretCipher
 from fincite.storage.conversations import ConversationNotFound, ConversationStore
+from fincite.storage.model_settings import ModelSettingRecord, ModelSettingsStore
 from fincite.storage.mysql import DatabaseError, MySQLDatabase, ReportRepository
 
 settings = get_settings()
@@ -277,6 +280,29 @@ class RevenueForecastResponse(BaseModel):
     disclaimer: str
 
 
+class ModelSettingsUpdate(BaseModel):
+    api_key: str = Field(min_length=8, max_length=512)
+    primary_model: str = Field(min_length=1, max_length=128)
+    fallback_model: str = Field(min_length=1, max_length=128)
+
+
+class ModelSettingsResponse(BaseModel):
+    configured: bool
+    source: Literal["user", "environment", "none"]
+    base_url: str
+    primary_model: str
+    fallback_model: str
+    masked_api_key: str | None
+
+
+class ModelTestResponse(BaseModel):
+    ok: bool
+    models: list[str]
+    primary_available: bool
+    fallback_available: bool
+    message: str
+
+
 AskResponse.model_rebuild()
 
 
@@ -384,6 +410,124 @@ def _conversation_detail(row: dict) -> ConversationDetail:
     )
 
 
+@app.get("/api/v1/model-settings", response_model=ModelSettingsResponse)
+def get_model_settings(request: Request, response: Response) -> ModelSettingsResponse:
+    session_id = _session_id(request, response)
+    current = getattr(request.app.state, "settings", settings)
+    try:
+        record = _get_model_settings_store(request).get(session_id)
+    except DatabaseError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if record:
+        return ModelSettingsResponse(
+            configured=True,
+            source="user",
+            base_url=record.base_url,
+            primary_model=record.primary_model,
+            fallback_model=record.fallback_model,
+            masked_api_key=f"已加密（指纹 {record.key_fingerprint[:6]}）",
+        )
+    if current.qwen_api_key:
+        return ModelSettingsResponse(
+            configured=True,
+            source="environment",
+            base_url=current.qwen_base_url,
+            primary_model=current.qwen_primary_model,
+            fallback_model=current.qwen_fallback_model,
+            masked_api_key="服务端环境变量已配置",
+        )
+    return ModelSettingsResponse(
+        configured=False,
+        source="none",
+        base_url=current.qwen_base_url,
+        primary_model=current.qwen_primary_model,
+        fallback_model=current.qwen_fallback_model,
+        masked_api_key=None,
+    )
+
+
+@app.put("/api/v1/model-settings", response_model=ModelSettingsResponse)
+def update_model_settings(
+    payload: ModelSettingsUpdate,
+    request: Request,
+    response: Response,
+) -> ModelSettingsResponse:
+    session_id = _session_id(request, response)
+    current = getattr(request.app.state, "settings", settings)
+    encrypted = _get_secret_cipher(request).encrypt(
+        payload.api_key,
+        associated_data=session_id.encode("utf-8"),
+    )
+    record = ModelSettingRecord(
+        owner_key=session_id,
+        provider="qwen",
+        base_url=current.qwen_base_url,
+        primary_model=payload.primary_model,
+        fallback_model=payload.fallback_model,
+        encrypted_api_key=encrypted.ciphertext,
+        key_nonce=encrypted.nonce,
+        key_fingerprint=encrypted.fingerprint,
+    )
+    try:
+        _get_model_settings_store(request).upsert(record)
+    except DatabaseError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    request.app.state.model_gateway = None
+    return ModelSettingsResponse(
+        configured=True,
+        source="user",
+        base_url=record.base_url,
+        primary_model=record.primary_model,
+        fallback_model=record.fallback_model,
+        masked_api_key=f"已加密（指纹 {record.key_fingerprint[:6]}）",
+    )
+
+
+@app.delete("/api/v1/model-settings")
+def delete_model_settings(request: Request) -> dict[str, bool]:
+    session_id = _session_id(request)
+    try:
+        _get_model_settings_store(request).delete(session_id)
+    except DatabaseError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    request.app.state.model_gateway = None
+    return {"deleted": True}
+
+
+@app.get("/api/v1/model-settings/models", response_model=list[str])
+def get_available_models(request: Request) -> list[str]:
+    credential = _resolve_model_credential(request)
+    try:
+        return QwenGateway(credential).list_models()
+    except Exception as exc:  # provider SDK errors vary by version
+        raise HTTPException(
+            status_code=502,
+            detail=f"无法读取模型列表：{type(exc).__name__}",
+        ) from exc
+
+
+@app.post("/api/v1/model-settings/test", response_model=ModelTestResponse)
+def test_model_settings(request: Request) -> ModelTestResponse:
+    credential = _resolve_model_credential(request)
+    try:
+        models = QwenGateway(credential).list_models()
+    except Exception as exc:  # provider SDK errors vary by version
+        return ModelTestResponse(
+            ok=False,
+            models=[],
+            primary_available=False,
+            fallback_available=False,
+            message=f"连接失败：{type(exc).__name__}",
+        )
+    return ModelTestResponse(
+        ok=True,
+        models=models,
+        primary_available=credential.primary_model in models,
+        fallback_available=credential.fallback_model in models,
+        message="连接成功",
+    )
+
+
 def _get_repository(request: Request) -> ReportRepository:
     cached = getattr(request.app.state, "repository", None)
     if cached is None:
@@ -399,6 +543,24 @@ def _get_conversation_store(request: Request) -> ConversationStore:
         current = getattr(request.app.state, "settings", settings)
         cached = ConversationStore(MySQLDatabase(current))
         request.app.state.conversation_store = cached
+    return cached
+
+
+def _get_model_settings_store(request: Request) -> ModelSettingsStore:
+    cached = getattr(request.app.state, "model_settings_store", None)
+    if cached is None:
+        current = getattr(request.app.state, "settings", settings)
+        cached = ModelSettingsStore(MySQLDatabase(current))
+        request.app.state.model_settings_store = cached
+    return cached
+
+
+def _get_secret_cipher(request: Request) -> SecretCipher:
+    cached = getattr(request.app.state, "secret_cipher", None)
+    if cached is None:
+        current = getattr(request.app.state, "settings", settings)
+        cached = SecretCipher(current.model_settings_encryption_key)
+        request.app.state.secret_cipher = cached
     return cached
 
 
@@ -526,13 +688,36 @@ def _get_search_index(
 
 
 def _get_model_gateway(request: Request) -> QwenGateway:
-    cached = getattr(request.app.state, "model_gateway", None)
-    if cached is not None:
-        return cached
+    override = getattr(request.app.state, "model_gateway", None)
+    if override is not None and not isinstance(override, QwenGateway):
+        return override
+    return QwenGateway(_resolve_model_credential(request))
+
+
+def _resolve_model_credential(request: Request) -> ModelCredential:
+    session_id = _session_id(request)
     current = getattr(request.app.state, "settings", settings)
-    gateway = QwenGateway(current)
-    request.app.state.model_gateway = gateway
-    return gateway
+    try:
+        record = _get_model_settings_store(request).get(session_id)
+    except DatabaseError as exc:
+        raise ModelNotConfigured(f"cannot read model settings: {exc}") from exc
+    if record:
+        api_key = _get_secret_cipher(request).decrypt(
+            record.encrypted_api_key,
+            record.key_nonce,
+            associated_data=session_id.encode("utf-8"),
+        )
+        return ModelCredential(
+            base_url=record.base_url,
+            api_key=api_key,
+            primary_model=record.primary_model,
+            fallback_model=record.fallback_model,
+            timeout_seconds=current.qwen_timeout_seconds,
+            max_output_tokens=current.qwen_max_output_tokens,
+        )
+    if current.qwen_api_key:
+        return ModelCredential.from_settings(current)
+    raise ModelNotConfigured("请先在模型设置中配置 API Key")
 
 
 def _load_metric_rows(

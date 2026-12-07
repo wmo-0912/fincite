@@ -38,6 +38,7 @@ class Settings:
     qwen_max_output_tokens: int
     stream_chunk_chars: int
     stream_delay_ms: int
+    model_settings_encryption_key: str
     api_token: str | None
     rate_limit_per_minute: int
     max_model_calls: int
@@ -88,6 +89,10 @@ class Settings:
             qwen_max_output_tokens=int(os.getenv("QWEN_MAX_OUTPUT_TOKENS", "3000")),
             stream_chunk_chars=max(1, int(os.getenv("STREAM_CHUNK_CHARS", "3"))),
             stream_delay_ms=max(0, int(os.getenv("STREAM_DELAY_MS", "40"))),
+            model_settings_encryption_key=os.getenv(
+                "MODEL_SETTINGS_ENCRYPTION_KEY",
+                "change_me_to_a_long_random_secret",
+            ),
             api_token=os.getenv("RAG_API_TOKEN") or None,
             rate_limit_per_minute=int(os.getenv("RAG_RATE_LIMIT", "10")),
             max_model_calls=int(os.getenv("RAG_MAX_MODEL_CALLS", "3")),

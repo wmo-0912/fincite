@@ -180,4 +180,18 @@ CREATE TABLE IF NOT EXISTS claim_citations (
     REFERENCES chunks(chunk_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+CREATE TABLE IF NOT EXISTS model_settings (
+  owner_key VARCHAR(128) PRIMARY KEY,
+  provider VARCHAR(32) NOT NULL DEFAULT 'qwen',
+  base_url VARCHAR(512) NOT NULL,
+  primary_model VARCHAR(128) NOT NULL,
+  fallback_model VARCHAR(128) NOT NULL,
+  encrypted_api_key MEDIUMBLOB NOT NULL,
+  key_nonce BINARY(12) NOT NULL,
+  key_fingerprint CHAR(16) NOT NULL,
+  created_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+    ON UPDATE CURRENT_TIMESTAMP(6)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 INSERT IGNORE INTO schema_migrations(version) VALUES ('001_initial');

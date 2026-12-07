@@ -73,6 +73,7 @@ FinCite 是一个面向个人投研学习、课程展示和软件工程实习作
 - [安全说明](SECURITY.md)
 - [发布说明](RELEASE_NOTES.md)
 - [收入预测说明](FORECAST.md)
+- [网页模型设置](MODEL_SETTINGS.md)
 
 ## MVP 完成标准
 
@@ -141,6 +142,11 @@ cd ..
 - `POST /api/v1/metrics/calculate`
 - `GET /api/v1/documents`
 - `GET /api/v1/documents/{document_id}/pdf`
+- `GET /api/v1/model-settings`
+- `PUT /api/v1/model-settings`
+- `DELETE /api/v1/model-settings`
+- `GET /api/v1/model-settings/models`
+- `POST /api/v1/model-settings/test`
 - `POST /api/v1/conversations`
 - `GET /api/v1/conversations`
 - `GET /api/v1/conversations/{id}`
@@ -160,6 +166,10 @@ QWEN_FALLBACK_MODEL=deepseek-v4.1-flash
 
 主模型调用失败时自动尝试备用模型。若平台实际模型 ID 与本配置不同，只需修改
 `QWEN_PRIMARY_MODEL` 和 `QWEN_FALLBACK_MODEL`，无需改动代码。
+
+也可以在网页右上角“模型设置”中输入自己的 API Key 和模型 ID。用户 Key 使用
+AES-GCM 加密保存到 MySQL，只按当前 HttpOnly 会话读取；浏览器和 API 不会收到
+已保存的明文 Key。环境变量配置仅作为可选的服务端默认值。
 
 PDF 证据查看器使用 PDF.js 按需加载：首屏不加载 PDF 引擎，只有打开引用时才加载
 Viewer 与 Worker。若文本层无法精确匹配，仍会展示正确页码、证据摘要和新窗口入口。

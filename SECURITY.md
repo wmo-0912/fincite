@@ -21,6 +21,8 @@
 - Restrict CORS to the deployed origin.
 - Keep model keys server-side.
 - Conversation access uses an HttpOnly anonymous session cookie.
+- User model keys are AES-GCM encrypted in MySQL and bound to the current session.
+- Never expose the `MODEL_SETTINGS_ENCRYPTION_KEY` master secret.
 
 ## Citations
 

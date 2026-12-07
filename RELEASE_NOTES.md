@@ -1,6 +1,6 @@
 # Release Notes
 
-## v1.2.2-rc
+## v1.3.0-rc
 
 ### Included
 
@@ -22,12 +22,14 @@
 - Natural-language forecast routing for phrases such as “帮我预测2026年的收入”.
 - More visible typewriter streaming at 3 characters per 40 ms, configurable via
   `STREAM_CHUNK_CHARS` and `STREAM_DELAY_MS`.
+- Web model settings for session-scoped Qwen API keys and editable primary/fallback
+  model IDs, with encrypted MySQL persistence.
 - Dockerfile and Docker Compose.
 - Automated metric, refusal and text evaluations.
 
 ### Validation
 
-- 70 automated tests.
+- 71 automated tests.
 - Ruff and TypeScript/Vite builds pass.
 - Local API readiness is `ready`.
 

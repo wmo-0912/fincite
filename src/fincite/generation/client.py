@@ -25,23 +25,51 @@ class GeneratedJSON:
     model: str
 
 
-class QwenGateway:
-    def __init__(self, settings: Settings, *, client: Any | None = None) -> None:
-        if not settings.qwen_api_key and client is None:
-            raise ModelNotConfigured("QWEN_API_KEY is not configured")
-        self.settings = settings
-        self.client = client or OpenAI(
-            api_key=settings.qwen_api_key,
+@dataclass(frozen=True, slots=True)
+class ModelCredential:
+    base_url: str
+    api_key: str
+    primary_model: str
+    fallback_model: str
+    timeout_seconds: float = 120
+    max_output_tokens: int = 3000
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> ModelCredential:
+        return cls(
             base_url=settings.qwen_base_url,
-            timeout=settings.qwen_timeout_seconds,
+            api_key=settings.qwen_api_key,
+            primary_model=settings.qwen_primary_model,
+            fallback_model=settings.qwen_fallback_model,
+            timeout_seconds=settings.qwen_timeout_seconds,
+            max_output_tokens=settings.qwen_max_output_tokens,
+        )
+
+
+class QwenGateway:
+    def __init__(
+        self,
+        credential: ModelCredential | Settings,
+        *,
+        client: Any | None = None,
+    ) -> None:
+        if isinstance(credential, Settings):
+            credential = ModelCredential.from_settings(credential)
+        if not credential.api_key and client is None:
+            raise ModelNotConfigured("QWEN_API_KEY is not configured")
+        self.credential = credential
+        self.client = client or OpenAI(
+            api_key=credential.api_key,
+            base_url=credential.base_url,
+            timeout=credential.timeout_seconds,
             max_retries=1,
         )
 
     def complete_json(self, *, system: str, user: str) -> GeneratedJSON:
         errors: list[str] = []
         for model in (
-            self.settings.qwen_primary_model,
-            self.settings.qwen_fallback_model,
+            self.credential.primary_model,
+            self.credential.fallback_model,
         ):
             for use_json_mode in (True, False):
                 try:
@@ -52,7 +80,7 @@ class QwenGateway:
                             {"role": "user", "content": user},
                         ],
                         "temperature": 0,
-                        "max_tokens": self.settings.qwen_max_output_tokens,
+                        "max_tokens": self.credential.max_output_tokens,
                     }
                     if use_json_mode:
                         kwargs["response_format"] = {"type": "json_object"}
@@ -68,6 +96,9 @@ class QwenGateway:
                     mode = "json" if use_json_mode else "text-json"
                     errors.append(f"{model}[{mode}]: {type(exc).__name__}: {exc}")
         raise ModelCallError("all configured Qwen models failed: " + " | ".join(errors))
+
+    def list_models(self) -> list[str]:
+        return sorted(model.id for model in self.client.models.list().data)
 
 
 def _strip_code_fence(content: str) -> str:

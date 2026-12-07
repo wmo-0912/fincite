@@ -89,6 +89,9 @@ JSON triggers one retry without `response_format`.
   previous question's year and subject.
 - SSE emits heartbeat status events, answer `delta` events and a validated
   `done` payload.
+- Per-session model credentials are encrypted with AES-GCM before MySQL storage.
+  The generation gateway resolves the current session key before the optional
+  server environment fallback.
 
 ## Deployment
 

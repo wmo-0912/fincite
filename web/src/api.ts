@@ -83,6 +83,23 @@ export type ConversationDetail = ConversationSummary & {
   messages: ConversationMessage[];
 };
 
+export type ModelSettings = {
+  configured: boolean;
+  source: "user" | "environment" | "none";
+  base_url: string;
+  primary_model: string;
+  fallback_model: string;
+  masked_api_key: string | null;
+};
+
+export type ModelTestResult = {
+  ok: boolean;
+  models: string[];
+  primary_available: boolean;
+  fallback_available: boolean;
+  message: string;
+};
+
 export type MetricSeries = {
   metric: string;
   requested_years: number[];
@@ -147,6 +164,45 @@ export async function getDocuments(): Promise<DocumentInfo[]> {
   if (!response.ok) {
     throw new Error(`documents failed: ${response.status}`);
   }
+  return response.json();
+}
+
+export async function getModelSettings(): Promise<ModelSettings> {
+  const response = await fetch("/api/v1/model-settings");
+  if (!response.ok) throw new Error(`model settings failed: ${response.status}`);
+  return response.json();
+}
+
+export async function updateModelSettings(input: {
+  api_key: string;
+  primary_model: string;
+  fallback_model: string;
+}): Promise<ModelSettings> {
+  const response = await fetch("/api/v1/model-settings", {
+    method: "PUT",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await response.text());
+  }
+  return response.json();
+}
+
+export async function deleteModelSettings(): Promise<void> {
+  const response = await fetch("/api/v1/model-settings", {method: "DELETE"});
+  if (!response.ok) throw new Error(`delete model settings failed: ${response.status}`);
+}
+
+export async function listAvailableModels(): Promise<string[]> {
+  const response = await fetch("/api/v1/model-settings/models");
+  if (!response.ok) throw new Error(await response.text());
+  return response.json();
+}
+
+export async function testModelSettings(): Promise<ModelTestResult> {
+  const response = await fetch("/api/v1/model-settings/test", {method: "POST"});
+  if (!response.ok) throw new Error(await response.text());
   return response.json();
 }
 

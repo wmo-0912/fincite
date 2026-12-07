@@ -5,6 +5,7 @@ import {
   type ConversationMessage,
   type ConversationSummary,
   type DocumentInfo,
+  type ModelSettings,
   type ReadyResponse,
   askStream,
   createConversation,
@@ -12,12 +13,14 @@ import {
   getConversation,
   getConversations,
   getDocuments,
+  getModelSettings,
   getReady,
 } from "./api";
 
 const PdfEvidenceViewer = lazy(() => import("./PdfEvidenceViewer"));
 const MetricChart = lazy(() => import("./MetricChart"));
 const ForecastCard = lazy(() => import("./ForecastCard"));
+const ModelSettingsDialog = lazy(() => import("./ModelSettingsDialog"));
 
 type ConversationRound = {
   id: string;
@@ -56,17 +59,25 @@ export default function App() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [activeRoundId, setActiveRoundId] = useState<string | null>(null);
   const [streamedText, setStreamedText] = useState("");
+  const [modelSettings, setModelSettings] = useState<ModelSettings | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const autoAsked = useRef(false);
   const answerAreaRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
 
   useEffect(() => {
-    Promise.all([getReady(), getDocuments(), getConversations()])
-      .then(([readyData, documentData, conversationData]) => {
+    Promise.all([
+      getReady(),
+      getDocuments(),
+      getConversations(),
+      getModelSettings(),
+    ])
+      .then(([readyData, documentData, conversationData, settingsData]) => {
         setReady(readyData);
         setDocuments(documentData);
         setConversations(conversationData);
+        setModelSettings(settingsData);
       })
       .catch((reason: Error) => setError(reason.message));
   }, []);
@@ -206,6 +217,16 @@ export default function App() {
         <div className={`ready-pill ${ready?.status ?? "unknown"}`}>
           {ready?.status === "ready" ? "系统就绪" : ready?.status ?? "检查中"}
         </div>
+        <button
+          className={
+            modelSettings?.configured
+              ? "settings-trigger configured"
+              : "settings-trigger"
+          }
+          onClick={() => setSettingsOpen(true)}
+        >
+          模型设置
+        </button>
       </header>
 
       <section className="workspace">
@@ -455,6 +476,14 @@ export default function App() {
           )}
         </aside>
       </section>
+      <Suspense fallback={null}>
+        <ModelSettingsDialog
+          open={settingsOpen}
+          initial={modelSettings}
+          onClose={() => setSettingsOpen(false)}
+          onChanged={setModelSettings}
+        />
+      </Suspense>
     </main>
   );
 }

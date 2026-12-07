@@ -113,6 +113,22 @@ button {
   background: #fff8ea;
 }
 
+.settings-trigger {
+  border: 1px solid #bdc9bf;
+  border-radius: 7px;
+  background: #fbfcfa;
+  color: #405247;
+  padding: 7px 10px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.settings-trigger.configured {
+  border-color: #8eb29a;
+  color: #176245;
+  background: #eef8f1;
+}
+
 .workspace {
   display: grid;
   grid-template-columns: 225px minmax(460px, 1fr) minmax(310px, 390px);
@@ -1146,4 +1162,129 @@ button {
   .claim-row > div {
     grid-column: 2;
   }
+}
+
+.settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(24, 37, 28, 0.38);
+  backdrop-filter: blur(3px);
+}
+
+.settings-dialog {
+  width: min(560px, 100%);
+  border: 1px solid #bdcbbf;
+  border-radius: 15px;
+  padding: 20px;
+  background: #fbfdfb;
+  box-shadow: 0 22px 60px rgba(26, 46, 32, 0.22);
+}
+
+.settings-dialog > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.settings-dialog h2 {
+  margin: 3px 0 0;
+  font-family: Georgia, "Microsoft YaHei", serif;
+  font-size: 25px;
+  font-weight: 500;
+}
+
+.settings-dialog > header > button {
+  border: 0;
+  background: transparent;
+  color: #67756b;
+  font-size: 21px;
+}
+
+.settings-dialog label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  color: #596a5e;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.settings-dialog input {
+  width: 100%;
+  border: 1px solid #c7d2c8;
+  border-radius: 7px;
+  background: white;
+  padding: 10px 11px;
+  color: #24382b;
+  outline: none;
+}
+
+.settings-dialog input:focus {
+  border-color: #6e9479;
+  box-shadow: 0 0 0 3px rgba(83, 128, 94, 0.12);
+}
+
+.settings-dialog input[readonly] {
+  background: #f0f4ef;
+  color: #748078;
+}
+
+.settings-model-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.settings-security-note {
+  border: 1px solid #d9c89f;
+  border-radius: 8px;
+  padding: 10px;
+  background: #fff9e9;
+  color: #745827;
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+.settings-masked,
+.settings-message {
+  margin: 10px 0 0;
+  font-size: 10px;
+  color: #5f6f63;
+}
+
+.settings-dialog > footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+  border-top: 1px solid #e1e7e1;
+  margin-top: 16px;
+  padding-top: 13px;
+}
+
+.settings-dialog > footer button {
+  border: 1px solid #c4d0c6;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #405247;
+  padding: 8px 10px;
+  font-size: 10px;
+}
+
+.settings-dialog > footer .primary-button {
+  border-color: #214c35;
+  background: #214c35;
+  color: white;
+}
+
+.settings-dialog > footer .danger-button {
+  margin-right: auto;
+  border-color: #d8b2ad;
+  color: #8e3f36;
 }
