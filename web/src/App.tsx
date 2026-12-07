@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef, useState} from "react";
+import {lazy, Suspense, useEffect, useMemo, useRef, useState} from "react";
 import {
   type AskResponse,
   type AskSource,
@@ -8,6 +8,8 @@ import {
   getDocuments,
   getReady,
 } from "./api";
+
+const PdfEvidenceViewer = lazy(() => import("./PdfEvidenceViewer"));
 
 const EXAMPLES = [
   "比较2022—2025年营业收入和同比变化",
@@ -227,10 +229,15 @@ export default function App() {
                   新窗口打开
                 </a>
               </div>
-              <iframe
-                title={selectedSource.source_label}
-                src={selectedSource.pdf_url}
-              />
+              <Suspense
+                fallback={<div className="pdf-loading">正在加载 PDF 阅读器…</div>}
+              >
+                <PdfEvidenceViewer
+                  url={selectedSource.pdf_url}
+                  initialPage={selectedSource.pdf_page}
+                  snippet={selectedSource.snippet}
+                />
+              </Suspense>
             </div>
           ) : (
             <div className="evidence-placeholder">

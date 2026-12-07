@@ -1,3 +1,4 @@
+import mimetypes
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -15,6 +16,12 @@ def test_health() -> None:
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
+
+
+def test_mjs_is_served_as_javascript_mimetype() -> None:
+    from fincite.api import app  # noqa: F401
+
+    assert mimetypes.guess_type("pdf.worker.mjs")[0] == "text/javascript"
 
 
 def test_built_frontend_is_served() -> None:

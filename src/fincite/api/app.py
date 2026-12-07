@@ -7,6 +7,7 @@ readiness, and deterministic calculations are available from the start.
 from __future__ import annotations
 
 import json
+import mimetypes
 import time
 import uuid
 from decimal import Decimal, InvalidOperation
@@ -50,6 +51,8 @@ from fincite.retrieval.page_context import expand_adjacent_pages
 from fincite.storage.mysql import DatabaseError, MySQLDatabase, ReportRepository
 
 settings = get_settings()
+mimetypes.add_type("text/javascript", ".mjs")
+mimetypes.add_type("application/wasm", ".wasm")
 
 app = FastAPI(
     title="FinCite API",
@@ -496,7 +499,11 @@ def query_metrics(req: MetricQueryRequest, request: Request) -> MetricQueryRespo
             reported_page=evidence.reported_page,
             section=evidence.section,
             source_label=evidence.source_label,
-            snippet=evidence.text,
+            snippet=_metric_snippet(
+                evidence.text,
+                raw_value=str(row.get("raw_value") or ""),
+                row_label=str(row.get("row_label") or ""),
+            ),
         )
         points.append(point)
         by_year[evidence.year] = (point, Decimal(str(row["value_decimal"])))
@@ -879,6 +886,17 @@ def _refusal_response(
 def current_base_url(request: Request) -> str:
     current = getattr(request.app.state, "settings", settings)
     return current.app_base_url
+
+
+def _metric_snippet(text: str, *, raw_value: str, row_label: str) -> str:
+    position = text.find(raw_value) if raw_value else -1
+    if position < 0 and row_label:
+        position = text.find(row_label)
+    if position < 0:
+        return " ".join(text.split())[:240]
+    start = max(0, position - 120)
+    end = min(len(text), position + 180)
+    return " ".join(text[start:end].split())
 
 
 @app.post("/api/v1/metrics/calculate", response_model=CalculationResponse)
