@@ -266,6 +266,62 @@ def test_ask_computes_product_share_with_two_evidence_sources() -> None:
     assert len(data["claims"][-1]["evidence_ids"]) == 2
 
 
+def test_ask_computes_growth_contribution_with_three_evidence_sources() -> None:
+    base = {
+        "unit": "CNY",
+        "document_id": "000333-2024-annual",
+        "pdf_page": 49,
+        "reported_page": "48",
+        "section": "管理层讨论与分析",
+        "bbox": [0, 0, 595, 842],
+        "raw_unit": "千元",
+        "column_label": "2024",
+        "report_year": 2024,
+        "metric_key": "smart_home_revenue",
+        "chunk_id": "smart-home-2024",
+        "row_label": "智能家居业务收入",
+        "chunk_text": "智能家居业务 269,532,353",
+        "raw_value": "269,532,353",
+        "value_decimal": Decimal("269532353000"),
+        "display_value": "2695.32亿元",
+    }
+    app.state.metric_rows = [
+        base,
+        {
+            **base,
+            "report_year": 2025,
+            "document_id": "000333-2025-annual",
+            "chunk_id": "smart-home-2025",
+            "chunk_text": "智能家居业务 299,927,239",
+            "raw_value": "299,927,239",
+            "value_decimal": Decimal("299927239000"),
+            "display_value": "2999.27亿元",
+        },
+        {
+            **base,
+            "metric_key": "revenue",
+            "pdf_page": 9,
+            "chunk_id": "revenue-2024",
+            "row_label": "营业收入",
+            "chunk_text": "营业收入 407,149,600",
+            "raw_value": "407,149,600",
+            "value_decimal": Decimal("407149600000"),
+            "display_value": "4071.50亿元",
+        },
+    ]
+    response = client.post(
+        "/api/v1/ask",
+        json={"question": "2025年智能家居业务对营业收入增长贡献多少"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["route"] == "metric_contribution"
+    assert data["metric_series"]["points"][0]["unit"] == "PERCENTAGE_POINT"
+    assert data["metric_series"]["points"][0]["display"].endswith("个百分点")
+    assert len(data["sources"]) == 3
+    assert len(data["claims"][-1]["evidence_ids"]) == 3
+
+
 def test_ask_validates_general_claims_against_evidence() -> None:
     from fincite.api import app as app_module
 

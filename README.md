@@ -174,6 +174,10 @@ Viewer 与 Worker。若文本层无法精确匹配，仍会展示正确页码、
 分项收入占营业收入比例支持分子、分母双证据计算，6/6 评测通过，详见
 [占比计算结果](D:\project\fincite\evals\SHARE_RESULT.md)。
 
+支持计算分项收入对总营收增长的贡献百分点，使用本期分项、上期分项和上期总营收
+三点证据，11/11 评测通过，详见
+[增长贡献结果](D:\project\fincite\evals\CONTRIBUTION_RESULT.md)。
+
 每轮开发结束可运行：
 
 ```powershell

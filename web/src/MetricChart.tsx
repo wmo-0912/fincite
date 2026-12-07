@@ -120,7 +120,11 @@ export default function MetricChart({answer, onSelectSource}: Props) {
       <div className="metric-calculation-strip">
         {series.calculations.map((calculation, index) => (
           <span key={`${calculation.expression}-${index}`}>
-            {calculation.name === "share" ? "占比" : "同比"}{" "}
+            {calculation.name === "share"
+              ? "占比"
+              : calculation.name === "contribution"
+                ? "贡献"
+                : "同比"}{" "}
             {calculation.display}
           </span>
         ))}
@@ -185,6 +189,10 @@ function formatAxis(value: number): string {
 }
 
 function metricLabel(metric: string): string {
+  if (metric.endsWith("_contribution_to_revenue_growth")) {
+    const component = metric.replace(/_contribution_to_revenue_growth$/, "");
+    return `${metricLabel(component)}对营收增长贡献`;
+  }
   if (metric.endsWith("_share_of_revenue")) {
     const component = metric.replace(/_share_of_revenue$/, "");
     return `${metricLabel(component)}占营业收入比例`;

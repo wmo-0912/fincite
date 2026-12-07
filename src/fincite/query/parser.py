@@ -29,15 +29,25 @@ METRIC_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     (
         "smart_home_revenue",
-        ("智能家居业务收入", "智能家居收入"),
+        ("智能家居业务收入", "智能家居收入", "智能家居业务"),
     ),
     (
         "commercial_industrial_revenue",
-        ("商业及工业解决方案收入", "商业及工业收入"),
+        (
+            "商业及工业解决方案收入",
+            "商业及工业收入",
+            "商业及工业解决方案",
+        ),
     ),
-    ("hvac_revenue", ("暖通空调收入", "暖通空调业务收入")),
-    ("consumer_appliance_revenue", ("消费电器收入", "消费电器业务收入")),
-    ("legacy_robotics_revenue", ("机器人及自动化系统收入",)),
+    ("hvac_revenue", ("暖通空调收入", "暖通空调业务收入", "暖通空调")),
+    (
+        "consumer_appliance_revenue",
+        ("消费电器收入", "消费电器业务收入", "消费电器"),
+    ),
+    (
+        "legacy_robotics_revenue",
+        ("机器人及自动化系统收入", "机器人及自动化系统"),
+    ),
     (
         "net_profit_deducted",
         ("扣非归母净利润", "扣非净利润", "扣除非经常性损益"),
@@ -112,11 +122,12 @@ def parse_query(
             break
     if any(term in question for term in EXPLANATION_TERMS):
         metric_key = None
-    calculation = (
-        "share"
-        if any(term in question for term in ("占比", "比例", "占营业收入"))
-        else None
-    )
+    if any(term in question for term in ("贡献", "拉动")):
+        calculation = "contribution"
+    elif any(term in question for term in ("占比", "比例", "占营业收入")):
+        calculation = "share"
+    else:
+        calculation = None
     company = next(
         (name for name in OUT_OF_SCOPE_COMPANIES if name in question),
         None,

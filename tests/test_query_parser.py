@@ -55,3 +55,13 @@ def test_revenue_component_share_intent_is_detected() -> None:
     )
     assert plan.metric_key == "smart_home_revenue"
     assert plan.calculation == "share"
+
+
+def test_revenue_component_contribution_intent_is_detected() -> None:
+    plan = parse_query(
+        "2025年智能家居业务对营业收入增长贡献多少",
+        explicit_years=None,
+        allowed_years=(2022, 2023, 2024, 2025),
+    )
+    assert plan.metric_key == "smart_home_revenue"
+    assert plan.calculation == "contribution"
