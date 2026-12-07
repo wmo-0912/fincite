@@ -827,22 +827,34 @@ def ask(req: AskRequest, request: Request) -> AskResponse:
 
 
 def _contextual_question(question: str, history: list[dict]) -> str:
-    previous_user = next(
-        (
-            str(message["content"])
-            for message in reversed(history)
-            if message.get("role") == "user"
-        ),
-        None,
-    )
-    if not previous_user:
+    user_messages = [
+        str(message["content"])
+        for message in reversed(history)
+        if message.get("role") == "user"
+    ]
+    if not user_messages:
         return question
+    previous_user = user_messages[0]
     looks_like_followup = (
         len(question) <= 40
         or bool(re.search(r"那|呢|其|这个|该|上述|刚才", question))
     )
     has_year = bool(re.search(r"20\d{2}", question))
     if looks_like_followup and not has_year:
+        anchor = next(
+            (
+                message
+                for message in user_messages
+                if re.search(r"20\d{2}", message)
+            ),
+            previous_user,
+        )
+        if anchor != previous_user:
+            return (
+                f"上下文：{anchor}\n"
+                f"上一问：{previous_user}\n"
+                f"当前追问：{question}"
+            )
         return f"上一问：{previous_user}\n当前追问：{question}"
     return question
 

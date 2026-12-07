@@ -96,6 +96,18 @@ def test_contextual_question_inherits_previous_year() -> None:
     assert _contextual_question("2024年净利润呢？", history) == "2024年净利润呢？"
 
 
+def test_contextual_question_finds_year_across_multiple_followups() -> None:
+    history = [
+        {"role": "user", "content": "2025年营业收入是多少"},
+        {"role": "assistant", "content": "4564.52亿元"},
+        {"role": "user", "content": "那净利润呢？"},
+        {"role": "assistant", "content": "439.45亿元"},
+    ]
+    contextual = _contextual_question("那经营现金流呢？", history)
+    assert "上下文：2025年营业收入是多少" in contextual
+    assert "上一问：那净利润呢？" in contextual
+
+
 def test_conversation_memory_links_followup_to_previous_year() -> None:
     store = FakeConversationStore()
     app.state.conversation_store = store

@@ -2,6 +2,7 @@ import {lazy, Suspense, useEffect, useMemo, useRef, useState} from "react";
 import {
   type AskResponse,
   type AskSource,
+  type ConversationMessage,
   type ConversationSummary,
   type DocumentInfo,
   type ReadyResponse,
@@ -16,6 +17,12 @@ import {
 
 const PdfEvidenceViewer = lazy(() => import("./PdfEvidenceViewer"));
 const MetricChart = lazy(() => import("./MetricChart"));
+
+type ConversationRound = {
+  id: string;
+  question: string;
+  answer: AskResponse;
+};
 
 const EXAMPLES = [
   "比较2022—2025年营业收入和同比变化",
@@ -37,7 +44,7 @@ export default function App() {
   const initialQuestion =
     new URLSearchParams(window.location.search).get("q") ?? EXAMPLES[0];
   const [question, setQuestion] = useState(initialQuestion);
-  const [answer, setAnswer] = useState<AskResponse | null>(null);
+  const [rounds, setRounds] = useState<ConversationRound[]>([]);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("准备就绪");
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +53,7 @@ export default function App() {
   const [selectedSource, setSelectedSource] = useState<AskSource | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [activeRoundId, setActiveRoundId] = useState<string | null>(null);
   const [streamedText, setStreamedText] = useState("");
   const autoAsked = useRef(false);
 
@@ -67,11 +75,10 @@ export default function App() {
     }
   }, []);
 
-  const sourceById = useMemo(() => {
-    const map = new Map<string, AskSource>();
-    answer?.sources.forEach((source) => map.set(source.evidence_id, source));
-    return map;
-  }, [answer]);
+  const activeAnswer = useMemo(() => {
+    const active = rounds.find((round) => round.id === activeRoundId);
+    return active?.answer ?? rounds.at(-1)?.answer ?? null;
+  }, [rounds, activeRoundId]);
 
   async function submit(nextQuestion = question) {
     const trimmed = nextQuestion.trim();
@@ -79,8 +86,6 @@ export default function App() {
     setQuestion(trimmed);
     setLoading(true);
     setError(null);
-    setAnswer(null);
-    setSelectedSource(null);
     setStreamedText("");
     setStatus("正在提交问题");
     try {
@@ -96,7 +101,12 @@ export default function App() {
         setStatus,
         (text) => setStreamedText((current) => current + text),
       );
-      setAnswer(result);
+      const roundId = result.request_id || `${Date.now()}`;
+      setRounds((current) => [
+        ...current,
+        {id: roundId, question: trimmed, answer: result},
+      ]);
+      setActiveRoundId(roundId);
       setConversationId(result.conversation_id ?? activeConversationId);
       setStatus(result.status === "refused" ? "证据不足，已拒答" : "证据校验完成");
       if (result.sources.length) setSelectedSource(result.sources[0]);
@@ -112,7 +122,8 @@ export default function App() {
 
   function startNewConversation() {
     setConversationId(null);
-    setAnswer(null);
+    setRounds([]);
+    setActiveRoundId(null);
     setSelectedSource(null);
     setStreamedText("");
     setError(null);
@@ -122,23 +133,14 @@ export default function App() {
   async function openConversation(id: string) {
     try {
       const detail = await getConversation(id);
-      const lastUser = [...detail.messages]
-        .reverse()
-        .find((message) => message.role === "user");
-      const lastAssistant = [...detail.messages]
-        .reverse()
-        .find((message) => message.role === "assistant");
+      const restoredRounds = buildRounds(detail.messages);
       setConversationId(id);
-      setQuestion(lastUser?.content ?? detail.title);
-      const stored = lastAssistant?.metadata as unknown as AskResponse | undefined;
-      if (stored?.answer) {
-        setAnswer(stored);
-        setSelectedSource(stored.sources?.[0] ?? null);
-      } else {
-        setAnswer(null);
-        setSelectedSource(null);
-      }
-      setStatus(lastAssistant ? "已恢复历史对话" : "新对话");
+      setRounds(restoredRounds);
+      setQuestion("");
+      const latestRound = restoredRounds.at(-1);
+      setActiveRoundId(latestRound?.id ?? null);
+      setSelectedSource(latestRound?.answer.sources[0] ?? null);
+      setStatus(restoredRounds.length ? "已恢复全部历史对话" : "新对话");
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
@@ -149,6 +151,11 @@ export default function App() {
     await deleteConversation(id);
     setConversations(await getConversations());
     if (conversationId === id) startNewConversation();
+  }
+
+  function selectRoundSource(roundId: string, source: AskSource) {
+    setActiveRoundId(roundId);
+    setSelectedSource(source);
   }
 
   return (
@@ -259,25 +266,48 @@ export default function App() {
           </div>
 
           <div className="answer-area">
-            {loading ? (
-              <LoadingState status={status} streamedText={streamedText} />
-            ) : null}
             {error ? <div className="error-card">{error}</div> : null}
-            {answer ? (
-              <>
-                <AnswerCard answer={answer} onSelectSource={setSelectedSource} />
-                {answer.metric_series ? (
+            {rounds.map((round, index) => (
+              <section
+                key={round.id}
+                className={
+                  round.id === activeRoundId
+                    ? "conversation-round active"
+                    : "conversation-round"
+                }
+              >
+                <div className="user-bubble">
+                  <span>第 {index + 1} 轮</span>
+                  <p>{round.question}</p>
+                </div>
+                <AnswerCard
+                  answer={round.answer}
+                  onSelectSource={(source) =>
+                    selectRoundSource(round.id, source)
+                  }
+                />
+                {round.answer.metric_series ? (
                   <Suspense
-                    fallback={<div className="metric-chart-loading">正在生成指标图…</div>}
+                    fallback={
+                      <div className="metric-chart-loading">
+                        正在生成指标图…
+                      </div>
+                    }
                   >
                     <MetricChart
-                      answer={answer}
-                      onSelectSource={setSelectedSource}
+                      answer={round.answer}
+                      onSelectSource={(source) =>
+                        selectRoundSource(round.id, source)
+                      }
                     />
                   </Suspense>
                 ) : null}
-              </>
-            ) : !loading && !error ? (
+              </section>
+            ))}
+            {loading ? (
+              <LoadingState status={status} streamedText={streamedText} />
+            ) : null}
+            {!rounds.length && !loading && !error ? (
               <WelcomeState />
             ) : null}
           </div>
@@ -307,10 +337,10 @@ export default function App() {
         <aside className="evidence-panel">
           <div className="panel-heading">
             <span>证据与原文</span>
-            <strong>{answer?.sources.length ?? 0} 处引用</strong>
+            <strong>{activeAnswer?.sources.length ?? 0} 处引用</strong>
           </div>
           <div className="source-list">
-            {answer?.sources.map((source) => (
+            {activeAnswer?.sources.map((source) => (
               <button
                 key={source.evidence_id}
                 className={selectedSource?.evidence_id === source.evidence_id ? "active" : ""}
@@ -329,7 +359,9 @@ export default function App() {
                 </div>
               </button>
             ))}
-            {!answer?.sources.length ? <p className="empty-copy">回答后将在这里列出真实引用。</p> : null}
+            {!activeAnswer?.sources.length ? (
+              <p className="empty-copy">选择一轮回答后，这里会列出该轮真实引用。</p>
+            ) : null}
           </div>
 
           {selectedSource ? (
@@ -428,6 +460,28 @@ function WelcomeState() {
       </div>
     </div>
   );
+}
+
+function buildRounds(messages: ConversationMessage[]): ConversationRound[] {
+  const rounds: ConversationRound[] = [];
+  let pendingQuestion: ConversationMessage | null = null;
+  for (const message of messages) {
+    if (message.role === "user") {
+      pendingQuestion = message;
+      continue;
+    }
+    if (message.role !== "assistant" || !pendingQuestion) continue;
+    const stored = message.metadata as unknown as AskResponse;
+    if (stored && typeof stored.answer === "string") {
+      rounds.push({
+        id: pendingQuestion.id,
+        question: pendingQuestion.content,
+        answer: stored,
+      });
+    }
+    pendingQuestion = null;
+  }
+  return rounds;
 }
 
 function routeLabel(answer: AskResponse): string {

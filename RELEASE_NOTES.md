@@ -1,6 +1,6 @@
 # Release Notes
 
-## v1.1.0-rc
+## v1.1.1-rc
 
 ### Included
 
@@ -14,13 +14,14 @@
 - Structured claims, evidence validation and refusal.
 - React workspace, metric charts and PDF.js highlighting.
 - MySQL-backed conversation memory and history sidebar.
+- Full multi-round transcript restoration for saved conversations.
 - SSE heartbeat and incremental answer output.
 - Dockerfile and Docker Compose.
 - Automated metric, refusal and text evaluations.
 
 ### Validation
 
-- 63 automated tests.
+- 64 automated tests.
 - Ruff and TypeScript/Vite builds pass.
 - Local API readiness is `ready`.
 

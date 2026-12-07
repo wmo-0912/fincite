@@ -329,6 +329,42 @@ button {
   min-height: 300px;
 }
 
+.conversation-round {
+  margin-bottom: 18px;
+  padding-left: 12px;
+  border-left: 2px solid transparent;
+}
+
+.conversation-round.active {
+  border-left-color: #789b82;
+}
+
+.user-bubble {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 0 9px auto;
+  max-width: 82%;
+  width: fit-content;
+  padding: 10px 13px;
+  border-radius: 11px 11px 3px 11px;
+  background: #dfece2;
+  color: #25412f;
+}
+
+.user-bubble span {
+  color: #647b69;
+  font-size: 8px;
+  white-space: nowrap;
+  padding-top: 3px;
+}
+
+.user-bubble p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
 .welcome-card,
 .answer-card,
 .loading-card,
