@@ -1,0 +1,38 @@
+name: fincite
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: fincite:local
+    container_name: fincite-api
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: /app/data
+      MODEL_DIR: /app/cache/models
+      MYSQL_HOST: ${DOCKER_MYSQL_HOST:-host.docker.internal}
+      MYSQL_PORT: ${MYSQL_PORT:-3306}
+      MYSQL_USER: ${MYSQL_USER:-root}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-fincite}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8000}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./cache/models:/app/cache/models:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -fsS
+        - http://127.0.0.1:8000/api/v1/ready
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 5

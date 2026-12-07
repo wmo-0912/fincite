@@ -186,3 +186,17 @@ Viewer 与 Worker。若文本层无法精确匹配，仍会展示正确页码、
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/checkpoint.ps1 -Message "feat: describe change"
 ```
+
+## Docker 运行
+
+容器只承载 FinCite API 和前端，继续连接宿主机 MySQL。PDF、模型和缓存从 D 盘挂载：
+
+```powershell
+docker compose config
+docker compose up --build
+```
+
+打开 `http://localhost:8000`。`docker-compose.yml` 通过
+`DOCKER_MYSQL_HOST=host.docker.internal` 连接宿主机 MySQL，数据库仍为 `fincite`。
+
+API Key、MySQL 密码和本地模型目录仍由被忽略的 `.env` 提供。
