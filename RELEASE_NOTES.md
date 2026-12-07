@@ -1,6 +1,6 @@
 # Release Notes
 
-## v1.1.2-rc
+## v1.2.0-rc
 
 ### Included
 
@@ -17,12 +17,14 @@
 - Full multi-round transcript restoration for saved conversations.
 - SSE heartbeat and incremental answer output.
 - Fixed-height chat transcript with independent scrolling and jump-to-latest.
+- Deterministic next-year revenue forecasting with explicit forecast metadata
+  and conservative/base/optimistic scenarios.
 - Dockerfile and Docker Compose.
 - Automated metric, refusal and text evaluations.
 
 ### Validation
 
-- 64 automated tests.
+- 69 automated tests.
 - Ruff and TypeScript/Vite builds pass.
 - Local API readiness is `ready`.
 

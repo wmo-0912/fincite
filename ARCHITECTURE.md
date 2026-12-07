@@ -62,6 +62,8 @@ The model never authors page numbers.
 5. Calculated values are produced by deterministic Decimal tools.
 
 Metric, share, contribution and decomposition questions bypass model arithmetic.
+Next-year revenue forecast is a separate deterministic module with
+`status=forecast` and `value_kind=forecast`.
 
 ## Generation
 

@@ -21,7 +21,8 @@ export type AskSource = {
 
 export type AskResponse = {
   request_id: string;
-  status: "answered" | "partial" | "refused";
+  status: "answered" | "partial" | "refused" | "forecast";
+  value_kind: "fact" | "forecast" | "none";
   answer: string;
   refused: boolean;
   route: string;
@@ -30,8 +31,35 @@ export type AskResponse = {
   claims: AskClaim[];
   sources: AskSource[];
   metric_series: MetricSeries | null;
+  forecast: RevenueForecast | null;
   conversation_id: string | null;
   latency_ms: number;
+};
+
+export type ForecastMethod = {
+  method: string;
+  description: string;
+  value: string;
+  display: string;
+};
+
+export type RevenueForecast = {
+  target_year: number;
+  metric: "revenue";
+  model_version: string;
+  historical: Array<{
+    year: number;
+    value: string;
+    display: string;
+    evidence_id: string;
+    source_label: string;
+  }>;
+  conservative: ForecastMethod;
+  base: ForecastMethod;
+  optimistic: ForecastMethod;
+  methods: ForecastMethod[];
+  assumptions: string[];
+  disclaimer: string;
 };
 
 export type ConversationSummary = {

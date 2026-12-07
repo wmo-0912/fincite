@@ -100,6 +100,7 @@ class QueryPlan:
     requested_years: tuple[int, ...]
     unsupported_years: tuple[int, ...]
     calculation: str | None
+    forecast_year: int | None
     out_of_scope_company: str | None
 
 
@@ -141,6 +142,14 @@ def parse_query(
         calculation = "share"
     else:
         calculation = None
+    latest_year = max(allowed_years)
+    forecast_year = (
+        latest_year + 1
+        if metric_key == "revenue"
+        and latest_year + 1 in mentioned_years
+        else None
+    )
+    effective_years = allowed_years if forecast_year is not None else requested or allowed_years
     company = next(
         (name for name in OUT_OF_SCOPE_COMPANIES if name in question),
         None,
@@ -148,12 +157,15 @@ def parse_query(
     return QueryPlan(
         question=question,
         metric_key=metric_key,
-        years=requested or allowed_years,
+        years=effective_years,
         requested_years=requested,
         unsupported_years=tuple(
-            year for year in mentioned_years if year not in allowed_years
+            year
+            for year in mentioned_years
+            if year not in allowed_years and year != forecast_year
         ),
         calculation=calculation,
+        forecast_year=forecast_year,
         out_of_scope_company=company,
     )
 

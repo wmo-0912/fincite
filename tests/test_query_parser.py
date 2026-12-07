@@ -84,3 +84,14 @@ def test_obm_disclosure_is_not_routed_to_metric_query() -> None:
     )
     assert plan.metric_key is None
     assert plan.calculation is None
+
+
+def test_next_year_revenue_forecast_is_detected() -> None:
+    plan = parse_query(
+        "预测2026年美的集团营业收入",
+        explicit_years=None,
+        allowed_years=(2022, 2023, 2024, 2025),
+    )
+    assert plan.metric_key == "revenue"
+    assert plan.forecast_year == 2026
+    assert plan.unsupported_years == ()

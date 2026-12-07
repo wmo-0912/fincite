@@ -45,6 +45,11 @@ from fincite.domain.models import (
     Evidence,
     RegisteredEvidence,
 )
+from fincite.forecasting.revenue import (
+    ForecastError,
+    RevenuePoint,
+    forecast_revenue,
+)
 from fincite.generation.client import (
     ModelCallError,
     ModelNotConfigured,
@@ -204,7 +209,8 @@ class AskSource(BaseModel):
 
 class AskResponse(BaseModel):
     request_id: str
-    status: Literal["answered", "partial", "refused"]
+    status: Literal["answered", "partial", "refused", "forecast"]
+    value_kind: Literal["fact", "forecast", "none"] = "fact"
     answer: str
     refused: bool
     route: str
@@ -213,6 +219,7 @@ class AskResponse(BaseModel):
     claims: list[AskClaim]
     sources: list[AskSource]
     metric_series: MetricQueryResponse | None = None
+    forecast: RevenueForecastResponse | None = None
     conversation_id: str | None = None
     latency_ms: int
 
@@ -240,6 +247,37 @@ class ConversationMessage(BaseModel):
 
 class ConversationDetail(ConversationSummary):
     messages: list[ConversationMessage]
+
+
+class ForecastHistoryPoint(BaseModel):
+    year: int
+    value: str
+    display: str
+    evidence_id: str
+    source_label: str
+
+
+class ForecastMethod(BaseModel):
+    method: str
+    description: str
+    value: str
+    display: str
+
+
+class RevenueForecastResponse(BaseModel):
+    target_year: int
+    metric: Literal["revenue"]
+    model_version: str = "revenue-trend-v1"
+    historical: list[ForecastHistoryPoint]
+    conservative: ForecastMethod
+    base: ForecastMethod
+    optimistic: ForecastMethod
+    methods: list[ForecastMethod]
+    assumptions: list[str]
+    disclaimer: str
+
+
+AskResponse.model_rebuild()
 
 
 class DocumentInfo(BaseModel):
@@ -734,6 +772,13 @@ def _route_ask(req: AskRequest, request: Request) -> AskResponse:
             model="deterministic",
             retrieval_mode="none",
         )
+    if plan.forecast_year:
+        return _revenue_forecast_response(
+            request_id=request_id,
+            started=started,
+            target_year=plan.forecast_year,
+            request=request,
+        )
     if plan.unsupported_years:
         return _refusal_response(
             request_id=request_id,
@@ -756,32 +801,48 @@ def _route_ask(req: AskRequest, request: Request) -> AskResponse:
         )
 
     if plan.metric_key:
-        if plan.calculation == "contribution":
-            return _contribution_ask_response(
+        try:
+            if plan.calculation == "contribution":
+                return _contribution_ask_response(
+                    request_id=request_id,
+                    started=started,
+                    component_metric=plan.metric_key,
+                    years=plan.years,
+                    request=request,
+                )
+            if plan.calculation == "share":
+                return _share_ask_response(
+                    request_id=request_id,
+                    started=started,
+                    component_metric=plan.metric_key,
+                    years=plan.years,
+                    request=request,
+                )
+            metric_response = query_metrics(
+                MetricQueryRequest(metric=plan.metric_key, years=list(plan.years)),
+                request,
+            )
+            return _metric_ask_response(
                 request_id=request_id,
                 started=started,
-                component_metric=plan.metric_key,
-                years=plan.years,
-                request=request,
+                metric=plan.metric_key,
+                result=metric_response,
             )
-        if plan.calculation == "share":
-            return _share_ask_response(
+        except HTTPException as exc:
+            if exc.status_code != 404:
+                raise
+            return _refusal_response(
                 request_id=request_id,
                 started=started,
-                component_metric=plan.metric_key,
-                years=plan.years,
-                request=request,
+                message=(
+                    "当前收录的2022—2025年年报中，"
+                    "没有找到该指标所需年份的同口径披露。"
+                ),
+                route="fact_scope",
+                model="deterministic",
+                retrieval_mode="mysql",
+                value_kind="none",
             )
-        metric_response = query_metrics(
-            MetricQueryRequest(metric=plan.metric_key, years=list(plan.years)),
-            request,
-        )
-        return _metric_ask_response(
-            request_id=request_id,
-            started=started,
-            metric=plan.metric_key,
-            result=metric_response,
-        )
 
     return _general_ask_response(
         req=req,
@@ -1579,6 +1640,156 @@ def _text_chunks(text: str, size: int = 18) -> list[str]:
     return [text[index : index + size] for index in range(0, len(text), size)]
 
 
+def _revenue_forecast_response(
+    *,
+    request_id: str,
+    started: float,
+    target_year: int,
+    request: Request,
+) -> AskResponse:
+    current = getattr(request.app.state, "settings", settings)
+    rows = _load_metric_rows(
+        request,
+        metric_key="revenue",
+        years=set(current.report_years),
+    )
+    if len(rows) < 2:
+        raise HTTPException(status_code=404, detail="insufficient revenue history")
+    registry = EvidenceRegistry()
+    historical_inputs = []
+    history_models = []
+    history_claims = []
+    source_by_evidence = {}
+    for row in rows:
+        evidence = _metric_evidence(current, row)
+        registered = registry.register(evidence)
+        value = Decimal(str(row["value_decimal"]))
+        historical_inputs.append(
+            RevenuePoint(
+                year=evidence.year,
+                value=value,
+                source_label=evidence.source_label,
+            )
+        )
+        history_models.append(
+            ForecastHistoryPoint(
+                year=evidence.year,
+                value=str(value),
+                display=str(row["display_value"]),
+                evidence_id=registered.evidence_id,
+                source_label=evidence.source_label,
+            )
+        )
+        history_claims.append(
+            AskClaim(
+                claim_id=f"C{len(history_claims) + 1}",
+                text=f"{evidence.year}年营业收入为{row['display_value']}",
+                claim_type="extract",
+                evidence_ids=[registered.evidence_id],
+                verified=True,
+            )
+        )
+        source_by_evidence[registered.evidence_id] = AskSource(
+            evidence_id=registered.evidence_id,
+            document_id=evidence.document_id,
+            chunk_id=evidence.chunk_id,
+            year=evidence.year,
+            pdf_page=evidence.pdf_page,
+            reported_page=evidence.reported_page,
+            section=evidence.section,
+            source_label=evidence.source_label,
+            snippet=_metric_snippet(
+                evidence.text,
+                raw_value=str(row.get("raw_value") or ""),
+                row_label=str(row.get("row_label") or ""),
+            ),
+            pdf_url=(
+                f"/api/v1/documents/{evidence.document_id}/pdf"
+                f"#page={evidence.pdf_page}"
+            ),
+        )
+
+    try:
+        forecast = forecast_revenue(historical_inputs, target_year=target_year)
+    except ForecastError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    all_evidence_ids = [
+        item.evidence_id for item in history_models
+    ]
+    methods = [
+        _forecast_method_model(value)
+        for value in (
+            forecast.average_growth,
+            forecast.cagr_growth,
+            forecast.linear_trend,
+            forecast.conservative,
+            forecast.base,
+            forecast.optimistic,
+        )
+    ]
+    disclaimer = (
+        "这是基于已收录年报历史数据的确定性情景外推，"
+        "不是公司正式指引、业绩承诺或2026年实际披露值。"
+    )
+    answer = (
+        f"当前资料没有{target_year}年实际营业收入。{disclaimer}"
+        f"基准预测约{forecast.base.display}，"
+        f"保守情景约{forecast.conservative.display}，"
+        f"乐观情景约{forecast.optimistic.display}。"
+    )
+    claims = [
+        *history_claims,
+        AskClaim(
+            claim_id=f"C{len(history_claims) + 1}",
+            text=(
+                f"{target_year}年营业收入基准预测约{forecast.base.display}，"
+                f"区间为{forecast.conservative.display}至"
+                f"{forecast.optimistic.display}"
+            ),
+            claim_type="forecast",
+            evidence_ids=all_evidence_ids,
+            verified=True,
+        ),
+    ]
+    return AskResponse(
+        request_id=request_id,
+        status="forecast",
+        value_kind="forecast",
+        answer=answer,
+        refused=False,
+        route="revenue_forecast",
+        retrieval_mode="mysql",
+        model="revenue-trend-v1",
+        claims=claims,
+        sources=list(source_by_evidence.values()),
+        forecast=RevenueForecastResponse(
+            target_year=target_year,
+            metric="revenue",
+            historical=history_models,
+            conservative=_forecast_method_model(forecast.conservative),
+            base=_forecast_method_model(forecast.base),
+            optimistic=_forecast_method_model(forecast.optimistic),
+            methods=methods,
+            assumptions=[
+                "仅使用2022—2025年年报披露的营业收入。",
+                "不包含2026年新披露、并购、剥离或会计口径变化。",
+                "历史趋势不代表未来实际结果。",
+            ],
+            disclaimer=disclaimer,
+        ),
+        latency_ms=int((time.perf_counter() - started) * 1000),
+    )
+
+
+def _forecast_method_model(value) -> ForecastMethod:
+    return ForecastMethod(
+        method=value.method,
+        description=value.description,
+        value=str(value.value),
+        display=value.display,
+    )
+
+
 def _metric_ask_response(
     *,
     request_id: str,
@@ -1819,10 +2030,12 @@ def _refusal_response(
     route: str,
     model: str,
     retrieval_mode: str,
+    value_kind: Literal["fact", "forecast", "none"] = "none",
 ) -> AskResponse:
     return AskResponse(
         request_id=request_id,
         status="refused",
+        value_kind=value_kind,
         answer=message,
         refused=True,
         route=route,

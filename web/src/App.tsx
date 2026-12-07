@@ -17,6 +17,7 @@ import {
 
 const PdfEvidenceViewer = lazy(() => import("./PdfEvidenceViewer"));
 const MetricChart = lazy(() => import("./MetricChart"));
+const ForecastCard = lazy(() => import("./ForecastCard"));
 
 type ConversationRound = {
   id: string;
@@ -338,6 +339,22 @@ export default function App() {
                     />
                   </Suspense>
                 ) : null}
+                {round.answer.forecast ? (
+                  <Suspense
+                    fallback={
+                      <div className="metric-chart-loading">
+                        正在加载预测明细…
+                      </div>
+                    }
+                  >
+                    <ForecastCard
+                      answer={round.answer}
+                      onSelectSource={(source) =>
+                        selectRoundSource(round.id, source)
+                      }
+                    />
+                  </Suspense>
+                ) : null}
               </section>
             ))}
             {loading ? (
@@ -530,6 +547,7 @@ function buildRounds(messages: ConversationMessage[]): ConversationRound[] {
 }
 
 function routeLabel(answer: AskResponse): string {
+  if (answer.route === "revenue_forecast") return "营收预测";
   if (answer.route === "metric_decomposition") return "贡献分解";
   if (answer.route === "metric_contribution") return "贡献分析";
   if (answer.route === "metric_share") return "占比计算";

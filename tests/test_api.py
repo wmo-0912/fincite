@@ -450,6 +450,60 @@ def test_ask_refuses_out_of_scope_company() -> None:
     assert response.json()["route"] == "scope_guard"
 
 
+def test_ask_forecasts_2026_revenue_from_verified_history() -> None:
+    app.state.metric_rows = [
+        {
+            "metric_key": "revenue",
+            "report_year": year,
+            "value_decimal": Decimal(value),
+            "unit": "CNY",
+            "display_value": display,
+            "raw_value": raw,
+            "raw_unit": "千元",
+            "document_id": f"000333-{year}-annual",
+            "pdf_page": page,
+            "chunk_id": f"revenue-{year}",
+            "row_label": "营业收入",
+            "column_label": str(year),
+            "chunk_text": f"营业收入 {raw}",
+            "reported_page": str(page),
+            "section": "主要会计数据和财务指标",
+            "bbox": [0, 0, 595, 842],
+        }
+        for year, value, display, raw, page in (
+            (2022, "343917531000", "3439.18亿元", "343,917,531", 9),
+            (2023, "372037280000", "3720.37亿元", "372,037,280", 10),
+            (2024, "407149600000", "4071.50亿元", "407,149,600", 9),
+            (2025, "456451731000", "4564.52亿元", "456,451,731", 9),
+        )
+    ]
+    response = client.post(
+        "/api/v1/ask",
+        json={"question": "预测2026年美的集团营业收入"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "forecast"
+    assert data["value_kind"] == "forecast"
+    assert data["route"] == "revenue_forecast"
+    assert data["forecast"]["base"]["display"] == "5016.76亿元"
+    assert len(data["forecast"]["historical"]) == 4
+    assert data["claims"][-1]["claim_type"] == "forecast"
+
+
+def test_ask_returns_refusal_for_missing_metric_inside_four_years() -> None:
+    app.state.metric_rows = []
+    response = client.post(
+        "/api/v1/ask",
+        json={"question": "2024年智能家居业务收入是多少"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "refused"
+    assert data["value_kind"] == "none"
+    assert "没有找到" in data["answer"]
+
+
 def test_ask_stream_emits_done_event_for_metric_route() -> None:
     app.state.metric_rows = [
         {

@@ -640,6 +640,158 @@ button {
   font-size: 10px;
 }
 
+.forecast-card {
+  margin-top: 14px;
+  border: 1px solid #d9bd85;
+  border-radius: 13px;
+  padding: 18px;
+  background:
+    linear-gradient(135deg, rgba(255, 249, 233, 0.96), rgba(250, 253, 248, 0.96));
+}
+
+.forecast-card > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.forecast-card h3 {
+  margin: 3px 0 0;
+  font-family: Georgia, "Microsoft YaHei", serif;
+  font-size: 21px;
+  font-weight: 500;
+}
+
+.forecast-card > header > span {
+  border: 1px solid #d7b36f;
+  border-radius: 999px;
+  padding: 4px 8px;
+  color: #8b5e13;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.forecast-hero {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-top: 17px;
+  align-items: end;
+}
+
+.forecast-hero small {
+  color: #7a6b4c;
+  font-size: 9px;
+}
+
+.forecast-hero strong {
+  display: block;
+  margin-top: 2px;
+  color: #543c12;
+  font-family: Georgia, serif;
+  font-size: 30px;
+  font-weight: 500;
+}
+
+.forecast-hero p {
+  margin: 5px 0 0;
+  color: #806f51;
+  font-size: 9px;
+}
+
+.forecast-range {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #756b57;
+  font-size: 9px;
+}
+
+.forecast-range i {
+  flex: 1;
+  height: 2px;
+  background: linear-gradient(90deg, #d7be8b, #54775f);
+}
+
+.forecast-history {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  margin-top: 15px;
+}
+
+.forecast-history button {
+  display: grid;
+  gap: 2px;
+  border: 1px solid #dfd5be;
+  border-radius: 7px;
+  padding: 8px;
+  background: rgba(255, 255, 255, 0.66);
+  color: #584d39;
+  text-align: left;
+}
+
+.forecast-history span {
+  font-size: 8px;
+  color: #8b806c;
+}
+
+.forecast-history strong {
+  font-size: 11px;
+}
+
+.forecast-methods {
+  margin-top: 13px;
+  border-top: 1px solid #e6dcc7;
+  padding-top: 10px;
+  font-size: 9px;
+  color: #706650;
+}
+
+.forecast-methods summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.forecast-methods > div {
+  display: grid;
+  gap: 5px;
+  margin-top: 9px;
+}
+
+.forecast-methods > div > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.forecast-assumptions {
+  margin: 12px 0 0;
+  padding-left: 16px;
+  color: #7a6c52;
+  font-size: 9px;
+  line-height: 1.55;
+}
+
+.forecast-disclaimer {
+  margin: 10px 0 0;
+  color: #8b5e13;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+  .forecast-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .forecast-history {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 .composer {
   flex: none;
   margin-top: 18px;

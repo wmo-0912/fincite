@@ -17,6 +17,14 @@ general financial-report accuracy.
 | Independent metric facts | 46 | pages 46/46, values 46/46 |
 | Independent text disclosures | 11 | pages 11/11, values 11/11 |
 
+## Forecast Validation
+
+- 2026 revenue forecast base: 5016.76亿元.
+- Conservative/optimistic range: 4937.73—5117.24亿元.
+- Forecast answers use `status=forecast` and `value_kind=forecast`.
+- Asking for missing 2022—2025 metrics returns `value_kind=none`, not a forecast.
+- Forecast accuracy cannot be evaluated until 2026 actual results are available.
+
 ## Text Model Comparison
 
 Four verified text questions:
